@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T19:52:00+08:00",
+  "title": "Design System: ForceBreak — 夜墨护眼 (Nocturne Ink Wash)",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "朱砂印章红 (Cinnabar Seal)",
+        "canonical": "#C04231",
+        "tonalRamp": ["#33120D", "#591E16", "#872D21", "#C04231", "#D44E3B", "#E37B6B", "#F0B4A4", "#F7F1E5"]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "青瓷墨玉 (Celadon)",
+        "canonical": "#5B8783",
+        "tonalRamp": ["#152223", "#234B54", "#3B6667", "#5B8783", "#7AA7A2", "#9EC2BE", "#C6DCD9", "#EAF2F1"]
+      },
+      "warning-amber": {
+        "role": "tertiary",
+        "displayName": "暖灯琥珀 (Amber Warning)",
+        "canonical": "#D98C4A",
+        "tonalRamp": ["#36210E", "#5C3817", "#945B27", "#D98C4A", "#E3A36B", "#EDC095", "#F5DBC0", "#FBF2E8"]
+      },
+      "ink-abyss": {
+        "role": "neutral",
+        "displayName": "深墨渊底 (Ink Abyss)",
+        "canonical": "#0E1318",
+        "tonalRamp": ["#070A0D", "#0E1318", "#151C24", "#1D2630", "#2A3642", "#4B5B6B", "#8695A0", "#EAE4D7"]
+      },
+      "ink-paper": {
+        "role": "neutral",
+        "displayName": "夜墨宣纸 (Ink Paper)",
+        "canonical": "#151C24",
+        "tonalRamp": ["#0B0F13", "#151C24", "#1D2630", "#25313D", "#32414E", "#586B7C", "#9CA8B2", "#EAE4D7"]
+      },
+      "parchment": {
+        "role": "neutral",
+        "displayName": "宣纸米白 (Parchment)",
+        "canonical": "#EAE4D7",
+        "tonalRamp": ["#2D2B27", "#4D4942", "#757066", "#9E988C", "#C4BEB2", "#D8D2C5", "#EAE4D7", "#F7F3EA"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display Calligraphy", "purpose": "全屏锁屏居中留白寄语与朱砂印信篆文" },
+      "headline": { "displayName": "Timepiece Numerals", "purpose": "主面板表盘核心倒计时数字与预警秒数" },
+      "title": { "displayName": "Panel & Card Title", "purpose": "弹窗标题与主行动按钮文字" },
+      "body": { "displayName": "Control Body", "purpose": "设置面板表单标签、输入框与选择项" },
+      "label": { "displayName": "Quiet Hint", "purpose": "单位、文件名截断提示与状态副文" }
+    },
+    "shadows": [
+      {
+        "name": "popup-ambient",
+        "value": "0 8px 22px rgba(4, 7, 10, 0.72)",
+        "purpose": "右下角预警浮层独立阴影底板，不包裹前景文本层。"
+      },
+      {
+        "name": "seal-float",
+        "value": "0 4px 14px rgba(0, 0, 0, 0.45)",
+        "purpose": "全屏锁屏右上角「解」字朱砂方印轻浮投影。"
+      }
+    ],
+    "motion": [
+      { "name": "popup-enter", "value": "400ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "30 秒预警弹窗上浮渐显入场。" },
+      { "name": "popup-exit", "value": "220ms cubic-bezier(0.4, 0, 1, 1)", "purpose": "点击延时或忽略后的快速下沉退场。" },
+      { "name": "unlock-ripple", "value": "780ms cubic-out + smoothstep dissolve", "purpose": "点击朱砂印章后七重羽化水波全屏扩散并柔化揭示桌面。" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Cinnabar Primary Button",
+      "kind": "button",
+      "refersTo": "button-cinnabar",
+      "description": "主控制面板底部唯一行动按钮「保存并重新计时」。",
+      "html": "<button class=\"ds-btn-cinnabar\">保存并重新计时</button>",
+      "css": ".ds-btn-cinnabar { width: 100%; height: 42px; background: #C04231; color: #F7F1E5; border: 1px solid #D66857; border-radius: 8px; font-size: 14.5px; font-weight: 700; cursor: pointer; transition: background 0.16s ease, border-color 0.16s ease; } .ds-btn-cinnabar:hover { background: #D44E3B; border-color: #E38172; } .ds-btn-cinnabar:active { background: #9E3324; }"
+    },
+    {
+      "name": "Unlock Seal Button",
+      "kind": "custom",
+      "refersTo": "seal-unlock",
+      "description": "全屏夜墨锁屏右上角「解」字朱砂方印，点击触发水波荡漾解锁。",
+      "html": "<button class=\"ds-seal-unlock\" aria-label=\"解锁\"><span class=\"ds-seal-inner\">解</span></button>",
+      "css": ".ds-seal-unlock { width: 48px; height: 48px; padding: 4px; background: #C04231; border: 1px solid rgba(247,241,229,0.28); border-radius: 5px; box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background 0.18s ease; } .ds-seal-inner { width: 100%; height: 100%; border: 1px solid rgba(247,241,229,0.42); border-radius: 3px; color: #F7F1E5; font-family: KaiTi, serif; font-size: 22px; display: flex; align-items: center; justify-content: center; } .ds-seal-unlock:hover { background: #D44E3B; }"
+    },
+    {
+      "name": "Segmented Mode Toggle",
+      "kind": "nav",
+      "refersTo": "button-secondary",
+      "description": "「纯动态水墨山水」与「自定义配图」双模式切换组。",
+      "html": "<div class=\"ds-seg\"><button class=\"ds-seg-btn is-active\">纯动态水墨山水</button><button class=\"ds-seg-btn\">自定义配图</button></div>",
+      "css": ".ds-seg { display: flex; gap: 4px; padding: 3px; background: #10161D; border: 1px solid #24303B; border-radius: 7px; } .ds-seg-btn { flex: 1; padding: 6px 12px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: #9CA8B2; font-size: 12.5px; cursor: pointer; } .ds-seg-btn.is-active { background: #1F3137; border-color: #5B8783; color: #EAE4D7; font-weight: 700; }"
+    },
+    {
+      "name": "Ink Input Field",
+      "kind": "input",
+      "refersTo": "input-ink",
+      "description": "夜间高对比文本输入框，聚焦时边框亮起雾蓝。",
+      "html": "<input class=\"ds-input-ink\" value=\"60\" />",
+      "css": ".ds-input-ink { background: #1D2630; color: #EAE4D7; border: 1px solid #2A3642; border-radius: 7px; padding: 8px 11px; font-size: 13px; outline: none; } .ds-input-ink:focus { border-color: #6E8C96; background: #202B36; }"
+    },
+    {
+      "name": "Nocturne Warning Card",
+      "kind": "card",
+      "refersTo": "card-settings",
+      "description": "30 秒前右下角静默预警卡片，内置倒计时进度细线。",
+      "html": "<div class=\"ds-popup-card\"><div class=\"ds-popup-head\"><span>即将入静歇息</span><strong>18s</strong></div><p class=\"ds-popup-sub\">稍作停顿，松弛肩颈与双眼</p></div>",
+      "css": ".ds-popup-card { width: 316px; padding: 16px 18px 18px; background: linear-gradient(135deg, #16202A, #0F151C); border: 1px solid #2A3642; border-radius: 12px; box-shadow: 0 8px 22px rgba(4,7,10,0.72); color: #EAE4D7; } .ds-popup-head { display: flex; justify-content: space-between; font-size: 14.5px; font-weight: 700; } .ds-popup-head strong { color: #D98C4A; font-family: Georgia, serif; } .ds-popup-sub { margin: 8px 0 0; color: #9CA8B2; font-size: 12px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "夜泊寒江 · 朱砂启幕",
+    "overview": "ForceBreak 的视觉系统以深夜书房中的宋代水墨画卷为蓝本，在深墨青宣纸底色上克制地调度冷月、山岚、松枝与朱砂印章。整体设计专为夜间与长时间伏案场景打造，彻底放弃刺眼高光白底与廉价默认系统控件，让“倒计时—轻柔预警—全屏入静—踏波解锁”形成一套安静且有仪式感的护眼节律。",
+    "keyCharacteristics": [
+      "深墨青三层阶梯背景（#0E1318 → #151C24 → #1D2630），在暗环境下保持文字 AA 级清晰对比同时杜绝眩光。",
+      "朱砂印章红（#C04231）只承担唯一主操作与解锁印信，青瓷色（#5B8783）标示专注进度与激活态。",
+      "动态部分运行在半分辨率离线预烘焙画布之上，兼顾 JavaFX SWPipeline 软件渲染的绝对稳定性与 1ms 级帧耗时。"
+    ],
+    "rules": [
+      {
+        "name": "The Cinnabar Seal Rule",
+        "body": "朱砂红在任意界面中严格控制占比（≤10%），仅用于“重新立约（保存计时）”与“破幕解印（解锁）”两类高权重仪式节点，不在装饰线条或普通标签中滥用。",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do 在 SWPipeline 下保持静态画卷离线单次烘焙、动态水雾与水波在半分辨率画布渲染，并在窗口隐藏时立即停止 AnimationTimer。",
+      "Do 将阴影特效单独施加在无子文本节点的背景底板上，保证中文小字在软件渲染下边缘锐利。",
+      "Do 使用径向渐变羽化精灵或宽幅多层渐隐笔触表现云雾与水波，保留自然氤氲感。"
+    ],
+    "donts": [
+      "Don't 在非透明背景的独立无边框弹窗中使用未配置常态样式的默认 .button（会导致系统亮灰按钮穿帮）。",
+      "Don't 在山脊或水面涟漪中使用高反差 1px 矢量轮廓线或对称射线状星芒替代水墨笔触。",
+      "Don't 在主操作面板擅自添加与核心计时设置无关的额外按钮或卡片嵌套。"
+    ]
+  }
+}

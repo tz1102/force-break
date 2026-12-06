@@ -1,68 +1,188 @@
 package com.tz1102.forcebreak;
 
+import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.CacheHint;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.layout.*;
+import javafx.scene.control.Tooltip;
+import javafx.scene.effect.DropShadow;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
-import java.io.File;
+
+import java.util.Objects;
 
 public class LockScreenStage extends Stage {
-    private Label messageLabel;
-    private Button closeButton;
-    private StackPane root;
+    private static final Color BG_COLOR = Color.web("#0E1318");
 
-    // 注意：构造函数现在接收一个指定的 Screen
-    public LockScreenStage(Screen screen, Runnable onUnlock) {
-        // 1. 无边框、置顶。多屏模式下绝对不要用原生全屏，用无边框+精准覆盖最稳！
+    private final Screen screen;
+    private final StackPane root;
+    private final Label messageLabel;
+    private final Button sealButton;
+    private final Region sealFrame;
+    private final Rectangle hoverAura;
+
+    private InkWashCanvas inkCanvas;
+    private boolean unlocking = false;
+
+    public LockScreenStage(Screen screen, Runnable onUnlockRequest) {
+        this.screen = screen;
+
+        // 1. 无边框、禁止缩放、置顶。多屏模式下用无边框+精准覆盖最稳
         initStyle(StageStyle.UNDECORATED);
+        setResizable(false);
         setAlwaysOnTop(true);
+        setTitle("ForceBreak");
+        setOpacity(1.0);
+        setOnCloseRequest(Event::consume);
 
-        root = new StackPane();
-        root.setStyle("-fx-background-color: #2c3e50;");
-
-        // 2. 中央提示文字（默认隐藏）
-        messageLabel = new Label();
-        messageLabel.setStyle("-fx-font-size: 48px; -fx-text-fill: white; -fx-font-weight: bold; " +
-                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.8), 10, 0, 0, 0);");
-        messageLabel.setVisible(false); // 初始不可见
-        messageLabel.setManaged(false); // 不占据布局空间
-
-        // 3. 右上角关闭按钮 (X)
-        closeButton = new Button("✕");
-        closeButton.setStyle("-fx-font-size: 24px; -fx-background-color: transparent; -fx-text-fill: rgba(255, 255, 255, 0.5); -fx-cursor: hand; -fx-padding: 10 20;");
-        closeButton.setOnMouseEntered(e -> closeButton.setStyle("-fx-font-size: 24px; -fx-background-color: rgba(255,255,255,0.1); -fx-text-fill: white; -fx-cursor: hand; -fx-padding: 10 20;"));
-        closeButton.setOnMouseExited(e -> closeButton.setStyle("-fx-font-size: 24px; -fx-background-color: transparent; -fx-text-fill: rgba(255, 255, 255, 0.5); -fx-padding: 10 20;"));
-
-        closeButton.setOnAction(e -> {
-            if (onUnlock != null) onUnlock.run();
+        iconifiedProperty().addListener((obs, wasIconified, isNowIconified) -> {
+            if (isNowIconified && isShowing() && !unlocking) {
+                Platform.runLater(() -> {
+                    if (isShowing() && !unlocking) {
+                        setIconified(false);
+                        bringToFrontAndTop();
+                    }
+                });
+            }
         });
 
-        root.getChildren().add(messageLabel);
+        root = new StackPane();
+        root.setStyle("-fx-background-color: #0E1318;");
+
+        // 2. 中央留白书法寄语（无文字时彻底隐藏）
+        messageLabel = new Label();
+        messageLabel.getStyleClass().add("ink-lock-message");
+        messageLabel.setWrapText(true);
+        messageLabel.setAlignment(Pos.CENTER);
+        messageLabel.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        messageLabel.setMaxWidth(screen.getBounds().getWidth() * 0.66);
+        messageLabel.setMouseTransparent(true);
+        DropShadow textShadow = new DropShadow();
+        textShadow.setColor(Color.rgb(5, 8, 12, 0.88));
+        textShadow.setRadius(16);
+        textShadow.setOffsetY(3);
+        messageLabel.setEffect(textShadow);
+        messageLabel.setCache(true);
+        messageLabel.setCacheHint(CacheHint.SPEED);
+        messageLabel.setVisible(false);
+        messageLabel.setManaged(false);
+
+        // 3. 右上角朱砂印章解锁按钮（「解」）
+        hoverAura = new Rectangle(52, 52);
+        hoverAura.setArcWidth(8);
+        hoverAura.setArcHeight(8);
+        hoverAura.setFill(Color.TRANSPARENT);
+        hoverAura.setStroke(Color.rgb(212, 78, 59, 0.0));
+        hoverAura.setStrokeWidth(1.5);
+        hoverAura.setMouseTransparent(true);
+
+        sealFrame = new Region();
+        sealFrame.setPrefSize(40, 40);
+        sealFrame.setMaxSize(40, 40);
+        sealFrame.setMouseTransparent(true);
+        sealFrame.setStyle("-fx-border-color: rgba(247, 241, 229, 0.42); -fx-border-width: 1; -fx-border-radius: 3;");
+
+        Label sealGlyph = new Label("解");
+        sealGlyph.setMouseTransparent(true);
+        sealGlyph.setStyle("-fx-font-family: 'KaiTi', 'FangSong', serif; -fx-font-size: 22px; -fx-text-fill: #F7F1E5;");
+
+        StackPane sealGraphic = new StackPane(hoverAura, sealFrame, sealGlyph);
+        sealGraphic.setPrefSize(48, 48);
+
+        sealButton = new Button();
+        sealButton.setGraphic(sealGraphic);
+        sealButton.setPrefSize(48, 48);
+        sealButton.setMinSize(48, 48);
+        sealButton.setMaxSize(48, 48);
+        sealButton.setTooltip(new Tooltip("点击印章 · 水波解锁"));
+        sealButton.setCache(true);
+        sealButton.setCacheHint(CacheHint.SPEED);
+        applySealStyle(false);
+
+        sealButton.setOnMouseEntered(e -> {
+            applySealStyle(true);
+            hoverAura.setStroke(Color.rgb(225, 118, 98, 0.55));
+        });
+        sealButton.setOnMouseExited(e -> {
+            applySealStyle(false);
+            hoverAura.setStroke(Color.rgb(212, 78, 59, 0.0));
+        });
+        sealButton.setOnAction(e -> {
+            if (!unlocking && onUnlockRequest != null) {
+                onUnlockRequest.run();
+            }
+        });
+
+        // 点击水墨画卷任意空白处，轻泛水波涟漪（不触发解锁）
+        root.setOnMouseClicked(e -> {
+            if (!unlocking && inkCanvas != null) {
+                inkCanvas.triggerAmbientRipple(e.getX(), e.getY());
+            }
+        });
+
+        root.getChildren().addAll(messageLabel, sealButton);
         StackPane.setAlignment(messageLabel, Pos.CENTER);
+        StackPane.setAlignment(sealButton, Pos.TOP_RIGHT);
+        StackPane.setMargin(sealButton, new Insets(28, 32, 0, 0));
 
-        root.getChildren().add(closeButton);
-        StackPane.setAlignment(closeButton, Pos.TOP_RIGHT);
-        StackPane.setMargin(closeButton, new Insets(20));
-
-        Scene scene = new Scene(root);
-        setScene(scene);
-
-        // 4. 【核心黑科技】：获取指定屏幕的坐标和分辨率，精准覆盖！
+        // 4. 精准覆盖目标屏幕
         Rectangle2D bounds = screen.getBounds();
-        setX(bounds.getMinX()); // 有些副屏的 X 坐标是负数或者很大的正数
+        Scene scene = new Scene(root, bounds.getWidth(), bounds.getHeight(), BG_COLOR);
+        try {
+            scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/application.css")).toExternalForm());
+        } catch (Exception ignored) {
+        }
+        setScene(scene);
+        applyScreenBounds();
+    }
+
+    private void applySealStyle(boolean hovered) {
+        String bg = hovered ? "#D44E3B" : "#C04231";
+        String border = hovered ? "rgba(247, 241, 229, 0.45)" : "rgba(247, 241, 229, 0.25)";
+        sealButton.setStyle(
+                "-fx-background-color: " + bg + ";" +
+                "-fx-background-radius: 5;" +
+                "-fx-border-color: " + border + ";" +
+                "-fx-border-width: 1;" +
+                "-fx-border-radius: 5;" +
+                "-fx-padding: 0;" +
+                "-fx-cursor: hand;" +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.45), 14, 0, 0, 4);"
+        );
+    }
+
+    public void applyScreenBounds() {
+        Rectangle2D bounds = screen.getBounds();
+        setX(bounds.getMinX());
         setY(bounds.getMinY());
         setWidth(bounds.getWidth());
         setHeight(bounds.getHeight());
     }
 
     public void updateContent(String message, String imagePath) {
-        // 【逻辑修改】：如果没有文字，彻底隐藏 Label
+        updateContent(message, imagePath, ConfigManager.MODE_INK);
+    }
+
+    public void updateContent(String message, String imagePath, String lockMode) {
+        unlocking = false;
+        setOpacity(1.0);
+        messageLabel.setOpacity(1.0);
+        messageLabel.setTranslateY(0.0);
+        sealButton.setOpacity(1.0);
+        sealButton.setScaleX(1.0);
+        sealButton.setScaleY(1.0);
+
         if (message == null || message.trim().isEmpty()) {
             messageLabel.setVisible(false);
             messageLabel.setManaged(false);
@@ -72,22 +192,94 @@ public class LockScreenStage extends Stage {
             messageLabel.setManaged(true);
         }
 
-        // 图片 CSS 覆盖逻辑（保持不变）
-        String cssStyle = "-fx-background-color: #2c3e50;";
-        if (imagePath != null && !imagePath.isEmpty()) {
-            try {
-                File file = new File(imagePath);
-                if (file.exists()) {
-                    String fileUri = file.toURI().toString();
-                    cssStyle += " -fx-background-image: url(\"" + fileUri + "\");"
-                            + " -fx-background-size: cover;"
-                            + " -fx-background-position: center;"
-                            + " -fx-background-repeat: no-repeat;";
-                }
-            } catch (Exception e) {
-                System.out.println("加载锁屏图片失败：" + e.getMessage());
-            }
+        if (inkCanvas != null) {
+            inkCanvas.stopAnimation();
+            root.getChildren().remove(inkCanvas);
         }
-        root.setStyle(cssStyle);
+
+        Rectangle2D bounds = screen.getBounds();
+        long seed = Double.doubleToLongBits(bounds.getMinX() * 31 + bounds.getMinY() * 17 + bounds.getWidth());
+        inkCanvas = new InkWashCanvas(bounds.getWidth(), bounds.getHeight(), lockMode, imagePath, seed);
+        inkCanvas.setMouseTransparent(true);
+        root.getChildren().add(0, inkCanvas);
+    }
+
+    public void startAnimation() {
+        if (inkCanvas != null) {
+            inkCanvas.startAnimation();
+        }
+    }
+
+    public void stopAnimation() {
+        if (inkCanvas != null) {
+            inkCanvas.stopAnimation();
+        }
+    }
+
+    public void startUnlockAnimation(Runnable onFinished) {
+        if (unlocking) {
+            return;
+        }
+        unlocking = true;
+
+        double[] origin = resolveSealOrigin();
+        if (inkCanvas == null) {
+            if (onFinished != null) onFinished.run();
+            return;
+        }
+
+        inkCanvas.playUnlockRipple(origin[0], origin[1], this::applyUnlockProgressVisuals, onFinished);
+    }
+
+    private void applyUnlockProgressVisuals(double progress) {
+        // 前 38% 期间，中央文字上浮淡出，朱砂印章轻绽隐去
+        double textFade = Math.min(1.0, progress / 0.38);
+        double easeText = 1.0 - Math.pow(1.0 - textFade, 2);
+        messageLabel.setOpacity(Math.max(0.0, 1.0 - easeText));
+        messageLabel.setTranslateY(-18.0 * easeText);
+
+        sealButton.setOpacity(Math.max(0.0, 1.0 - easeText));
+        double s = 1.0 + 0.12 * easeText;
+        sealButton.setScaleX(s);
+        sealButton.setScaleY(s);
+
+        // 后 70% 期间，整幅夜墨幕布随水波荡漾柔化透明并揭示桌面
+        if (progress >= 0.30) {
+            double u = (progress - 0.30) / 0.70;
+            double smooth = u * u * (3.0 - 2.0 * u);
+            setOpacity(Math.max(0.0, 1.0 - smooth));
+        }
+    }
+
+    /**
+     * 供静态截图验证渲染指定水波进度帧。
+     */
+    public void previewUnlockFrame(double progress) {
+        double[] origin = resolveSealOrigin();
+        applyUnlockProgressVisuals(progress);
+        if (inkCanvas != null) {
+            inkCanvas.renderUnlockPreviewFrame(origin[0], origin[1], progress);
+        }
+    }
+
+    private double[] resolveSealOrigin() {
+        Rectangle2D bounds = screen.getBounds();
+        double cx = bounds.getWidth() - 56.0;
+        double cy = 52.0;
+        Bounds b = sealButton.getBoundsInParent();
+        if (b != null && b.getWidth() > 0 && b.getHeight() > 0) {
+            cx = b.getMinX() + b.getWidth() * 0.5;
+            cy = b.getMinY() + b.getHeight() * 0.5;
+        }
+        return new double[]{cx, cy};
+    }
+
+    public void bringToFrontAndTop() {
+        if (!isShowing() || unlocking) return;
+        applyScreenBounds();
+        setAlwaysOnTop(false);
+        setAlwaysOnTop(true);
+        toFront();
+        requestFocus();
     }
 }

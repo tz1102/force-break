@@ -1,0 +1,275 @@
+/* 夜墨 · Nocturne Ink Wash Design System */
+
+.root {
+    -fx-font-family: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    -fx-focus-color: #6E8C96;
+    -fx-faint-focus-color: transparent;
+}
+
+.ink-window {
+    -fx-background-color: #0E1318;
+    -fx-border-color: #2A3642;
+    -fx-border-width: 1;
+}
+
+.ink-header {
+    -fx-background-color: #0E1318;
+    -fx-border-color: transparent transparent #1C252E transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.ink-brand-title {
+    -fx-font-family: "Georgia", "Palatino Linotype", serif;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #EAE4D7;
+}
+
+.ink-brand-subtitle {
+    -fx-font-family: "KaiTi", "FangSong", serif;
+    -fx-font-size: 13px;
+    -fx-text-fill: #8695A0;
+}
+
+.ink-win-btn,
+.ink-win-btn-close {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 6 9;
+    -fx-cursor: hand;
+}
+
+.ink-win-btn:hover {
+    -fx-background-color: #1D2630;
+}
+
+.ink-win-btn-close:hover {
+    -fx-background-color: rgba(192, 66, 49, 0.28);
+}
+
+.ink-time-display {
+    -fx-font-family: "Georgia", "Palatino Linotype", "Noto Sans SC", serif;
+    -fx-font-size: 42px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #EAE4D7;
+}
+
+.ink-status-label {
+    -fx-font-family: "KaiTi", "FangSong", "Noto Sans SC", serif;
+    -fx-font-size: 13px;
+    -fx-text-fill: #9CA8B2;
+}
+
+.ink-form-panel {
+    -fx-background-color: #151C24;
+    -fx-background-radius: 10;
+    -fx-border-color: #232E38;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+}
+
+.ink-field-label {
+    -fx-font-size: 13px;
+    -fx-text-fill: #9CA8B2;
+}
+
+.ink-unit-label {
+    -fx-font-size: 12px;
+    -fx-text-fill: #8695A0;
+}
+
+.ink-input {
+    -fx-background-color: #1D2630;
+    -fx-text-fill: #EAE4D7;
+    -fx-prompt-text-fill: #8695A0;
+    -fx-highlight-fill: #5B8783;
+    -fx-highlight-text-fill: #EAE4D7;
+    -fx-background-radius: 7;
+    -fx-border-color: #2A3642;
+    -fx-border-radius: 7;
+    -fx-border-width: 1;
+    -fx-padding: 8 11;
+    -fx-font-size: 13px;
+}
+
+.ink-input:focused {
+    -fx-border-color: #6E8C96;
+    -fx-background-color: #202B36;
+}
+
+.ink-segment-group {
+    -fx-background-color: #10161D;
+    -fx-background-radius: 7;
+    -fx-border-color: #24303B;
+    -fx-border-radius: 7;
+    -fx-border-width: 1;
+    -fx-padding: 3;
+}
+
+.ink-segment-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #9CA8B2;
+    -fx-background-radius: 5;
+    -fx-border-color: transparent;
+    -fx-border-radius: 5;
+    -fx-border-width: 1;
+    -fx-padding: 6 12;
+    -fx-font-size: 12.5px;
+    -fx-cursor: hand;
+}
+
+.ink-segment-btn:hover {
+    -fx-text-fill: #EAE4D7;
+    -fx-background-color: rgba(255, 255, 255, 0.04);
+}
+
+.ink-segment-btn:selected {
+    -fx-background-color: #1F3137;
+    -fx-border-color: #5B8783;
+    -fx-text-fill: #EAE4D7;
+    -fx-font-weight: bold;
+}
+
+.ink-btn-secondary {
+    -fx-background-color: #1D2630;
+    -fx-text-fill: #EAE4D7;
+    -fx-border-color: #32414E;
+    -fx-border-width: 1;
+    -fx-border-radius: 7;
+    -fx-background-radius: 7;
+    -fx-padding: 7 14;
+    -fx-font-size: 12.5px;
+    -fx-cursor: hand;
+}
+
+.ink-btn-secondary:hover {
+    -fx-background-color: #25313D;
+    -fx-border-color: #4D6274;
+}
+
+.ink-file-name {
+    -fx-font-size: 12px;
+    -fx-text-fill: #A3B0BA;
+}
+
+.ink-checkbox {
+    -fx-font-size: 13px;
+    -fx-text-fill: #EAE4D7;
+    -fx-cursor: hand;
+}
+
+.ink-checkbox .box {
+    -fx-background-color: #1D2630;
+    -fx-border-color: #3A4956;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 2;
+}
+
+.ink-checkbox:hover .box {
+    -fx-border-color: #6E8C96;
+}
+
+.ink-checkbox:selected .box {
+    -fx-background-color: #5B8783;
+    -fx-border-color: #7AA7A2;
+}
+
+.ink-checkbox:selected .mark {
+    -fx-background-color: #EAE4D7;
+}
+
+.ink-btn-cinnabar {
+    -fx-background-color: #C04231;
+    -fx-text-fill: #F7F1E5;
+    -fx-border-color: #D66857;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-font-size: 14.5px;
+    -fx-font-weight: bold;
+    -fx-padding: 10 24;
+    -fx-cursor: hand;
+}
+
+.ink-btn-cinnabar:hover {
+    -fx-background-color: #D44E3B;
+    -fx-border-color: #E38172;
+}
+
+.ink-btn-cinnabar:pressed {
+    -fx-background-color: #9E3324;
+    -fx-border-color: #C04231;
+}
+
+/* Warning Popup */
+.ink-popup-title {
+    -fx-font-size: 14.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #EAE4D7;
+}
+
+.ink-popup-timer {
+    -fx-font-family: "Georgia", "Palatino Linotype", serif;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #D98C4A;
+}
+
+.ink-popup-subtitle {
+    -fx-font-size: 12px;
+    -fx-text-fill: #9CA8B2;
+}
+
+.ink-popup-btn-primary {
+    -fx-background-color: rgba(192, 66, 49, 0.22);
+    -fx-text-fill: #F5E6D8;
+    -fx-border-color: #C04231;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 5 14;
+    -fx-font-size: 12px;
+    -fx-cursor: hand;
+}
+
+.ink-popup-btn-primary:hover {
+    -fx-background-color: rgba(212, 78, 59, 0.36);
+    -fx-border-color: #D44E3B;
+}
+
+.ink-popup-btn-ghost {
+    -fx-background-color: #1D2630;
+    -fx-text-fill: #9CA8B2;
+    -fx-border-color: #2E3B48;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 5 14;
+    -fx-font-size: 12px;
+    -fx-cursor: hand;
+}
+
+.ink-popup-btn-ghost:hover {
+    -fx-background-color: #25313E;
+    -fx-text-fill: #EAE4D7;
+}
+
+/* Lock Screen Seal & Tooltip */
+.ink-lock-message {
+    -fx-font-family: "KaiTi", "FangSong", "Noto Sans SC", serif;
+    -fx-font-size: 46px;
+    -fx-text-fill: #EAE4D7;
+}
+
+.tooltip {
+    -fx-background-color: #151C24;
+    -fx-text-fill: #EAE4D7;
+    -fx-border-color: #2A3642;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-font-size: 12px;
+    -fx-padding: 5 10;
+}
