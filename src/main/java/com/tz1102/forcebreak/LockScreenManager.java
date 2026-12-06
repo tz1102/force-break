@@ -7,6 +7,7 @@ import javafx.stage.Stage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LockScreenManager {
@@ -17,6 +18,7 @@ public class LockScreenManager {
     private static String currentMessage;
     private static String currentImagePath;
     private static String currentLockMode = ConfigManager.MODE_INK;
+    private static InkWashCanvas.WeatherType currentWeather = InkWashCanvas.WeatherType.CLEAR_MOON;
     private static Runnable currentOnUnlock;
     private static ListChangeListener<Screen> screenChangeListener;
 
@@ -31,6 +33,8 @@ public class LockScreenManager {
         currentImagePath = imagePath;
         currentLockMode = ConfigManager.MODE_IMAGE.equalsIgnoreCase(lockMode)
                 ? ConfigManager.MODE_IMAGE : ConfigManager.MODE_INK;
+        InkWashCanvas.WeatherType[] allWeathers = InkWashCanvas.WeatherType.values();
+        currentWeather = allWeathers[ThreadLocalRandom.current().nextInt(allWeathers.length)];
         currentOnUnlock = onUnlock;
         isLocked = true;
         unlocking = false;
@@ -50,7 +54,7 @@ public class LockScreenManager {
 
         for (Screen screen : Screen.getScreens()) {
             LockScreenStage stage = new LockScreenStage(screen, triggerUnlockWave);
-            stage.updateContent(currentMessage, currentImagePath, currentLockMode);
+            stage.updateContent(currentMessage, currentImagePath, currentLockMode, currentWeather);
             stage.focusedProperty().addListener((obs, wasFocused, isNowFocused) -> {
                 if (wasFocused && !isNowFocused && isLocked && !rebuilding && !unlocking) {
                     Platform.runLater(() -> {

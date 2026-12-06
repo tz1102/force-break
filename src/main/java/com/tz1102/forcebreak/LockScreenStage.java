@@ -175,6 +175,15 @@ public class LockScreenStage extends Stage {
     }
 
     public void updateContent(String message, String imagePath, String lockMode) {
+        updateContent(message, imagePath, lockMode, null);
+    }
+
+    public void updateContent(
+            String message,
+            String imagePath,
+            String lockMode,
+            InkWashCanvas.WeatherType initialWeather
+    ) {
         unlocking = false;
         setOpacity(1.0);
         messageLabel.setOpacity(1.0);
@@ -199,9 +208,15 @@ public class LockScreenStage extends Stage {
 
         Rectangle2D bounds = screen.getBounds();
         long seed = Double.doubleToLongBits(bounds.getMinX() * 31 + bounds.getMinY() * 17 + bounds.getWidth());
-        inkCanvas = new InkWashCanvas(bounds.getWidth(), bounds.getHeight(), lockMode, imagePath, seed);
+        inkCanvas = new InkWashCanvas(bounds.getWidth(), bounds.getHeight(), lockMode, imagePath, seed, initialWeather);
         inkCanvas.setMouseTransparent(true);
         root.getChildren().add(0, inkCanvas);
+    }
+
+    public void previewWeatherFrame(InkWashCanvas.WeatherType weather, double sampleTimeSec) {
+        if (inkCanvas != null) {
+            inkCanvas.setWeatherForPreview(weather, sampleTimeSec);
+        }
     }
 
     public void startAnimation() {
