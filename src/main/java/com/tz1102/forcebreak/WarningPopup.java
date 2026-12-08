@@ -37,6 +37,7 @@ import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
 import java.util.Objects;
+import java.util.function.LongConsumer;
 
 public class WarningPopup {
     private static final double CARD_WIDTH = 316.0;
@@ -56,9 +57,10 @@ public class WarningPopup {
     private AnimationTimer mistTimer;
     private Timeline activeTransition;
     private long showStartNano = 0L;
+    private long activeSessionId = -1L;
     private boolean hiding = false;
 
-    public WarningPopup(Runnable onDelay, Runnable onIgnore) {
+    public WarningPopup(LongConsumer onDelay, Runnable onIgnore) {
         dummyOwner = new Stage(StageStyle.UTILITY);
         dummyOwner.setOpacity(0);
         dummyOwner.setAlwaysOnTop(true);
@@ -91,22 +93,26 @@ public class WarningPopup {
         mist2.setCacheHint(CacheHint.SPEED);
         mist2.relocate(0, 74);
 
-        // 头部：朱砂小印「息」 + 标题 + 右侧倒计时
-        Label sealMark = new Label("息");
-        sealMark.setPrefSize(22, 22);
-        sealMark.setMinSize(22, 22);
-        sealMark.setMaxSize(22, 22);
-        sealMark.setAlignment(Pos.CENTER);
-        sealMark.setStyle(
-                "-fx-background-color: #C04231;" +
-                "-fx-background-radius: 3;" +
-                "-fx-border-color: rgba(247, 241, 229, 0.35);" +
-                "-fx-border-width: 1;" +
-                "-fx-border-radius: 3;" +
-                "-fx-font-family: 'KaiTi', 'FangSong', serif;" +
-                "-fx-font-size: 12px;" +
-                "-fx-text-fill: #F7F1E5;"
-        );
+        // 头部：夜墨高清图标 + 标题 + 右侧倒计时
+        Node popupBrandIcon = App.createBrandIconView(24.0);
+        if (popupBrandIcon == null) {
+            Label sealMark = new Label("息");
+            sealMark.setPrefSize(24, 24);
+            sealMark.setMinSize(24, 24);
+            sealMark.setMaxSize(24, 24);
+            sealMark.setAlignment(Pos.CENTER);
+            sealMark.setStyle(
+                    "-fx-background-color: #C04231;" +
+                    "-fx-background-radius: 4;" +
+                    "-fx-border-color: rgba(247, 241, 229, 0.35);" +
+                    "-fx-border-width: 1;" +
+                    "-fx-border-radius: 4;" +
+                    "-fx-font-family: 'KaiTi', 'FangSong', serif;" +
+                    "-fx-font-size: 12px;" +
+                    "-fx-text-fill: #F7F1E5;"
+            );
+            popupBrandIcon = sealMark;
+        }
 
         Label titleLabel = new Label("即将入静歇息");
         titleLabel.getStyleClass().add("ink-popup-title");
@@ -117,7 +123,7 @@ public class WarningPopup {
         timeLabel = new Label("30s");
         timeLabel.getStyleClass().add("ink-popup-timer");
 
-        HBox headerRow = new HBox(9, sealMark, titleLabel, headerSpacer, timeLabel);
+        HBox headerRow = new HBox(9, popupBrandIcon, titleLabel, headerSpacer, timeLabel);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         Label subtitleLabel = new Label("稍作停顿，松弛肩颈与双眼");
@@ -128,11 +134,24 @@ public class WarningPopup {
 
         Button delayBtn = new Button("延时 15 分钟");
         delayBtn.getStyleClass().add("ink-popup-btn-primary");
-        delayBtn.setOnAction(e -> hideAnimated(onDelay));
+        delayBtn.setOnAction(e -> {
+            if (hiding) return;
+            long sid = activeSessionId;
+            if (onDelay != null) {
+                onDelay.accept(sid);
+            }
+            hideAnimated();
+        });
 
         Button ignoreBtn = new Button("暂且忽略");
         ignoreBtn.getStyleClass().add("ink-popup-btn-ghost");
-        ignoreBtn.setOnAction(e -> hideAnimated(onIgnore));
+        ignoreBtn.setOnAction(e -> {
+            if (hiding) return;
+            if (onIgnore != null) {
+                onIgnore.run();
+            }
+            hideAnimated();
+        });
 
         HBox btnBox = new HBox(10, delayBtn, ignoreBtn);
         btnBox.setAlignment(Pos.CENTER_RIGHT);
@@ -256,27 +275,28 @@ public class WarningPopup {
         return wrapper;
     }
 
-    public void showAtBottomRight() {
-        if (isShowing()) return;
+    public void showAtBottomRight(long sessionId, int initialSeconds) {
         hiding = false;
+        activeSessionId = sessionId;
         stopTransition();
 
-        updateSecondsSync(TOTAL_WARN_SECONDS);
+        updateSecondsSync(initialSeconds);
 
-        Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
-        double x = bounds.getMaxX() - (CARD_WIDTH + SHADOW_PAD * 2) + (SHADOW_PAD - 20);
-        double y = bounds.getMaxY() - (CARD_HEIGHT + SHADOW_PAD * 2) + (SHADOW_PAD - 20);
+        if (!isShowing()) {
+            Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+            double x = bounds.getMaxX() - (CARD_WIDTH + SHADOW_PAD * 2) + (SHADOW_PAD - 20);
+            double y = bounds.getMaxY() - (CARD_HEIGHT + SHADOW_PAD * 2) + (SHADOW_PAD - 20);
 
-        card.setOpacity(0.0);
-        card.setTranslateY(18.0);
-
-        popup.show(dummyOwner, x, y);
+            card.setOpacity(0.0);
+            card.setTranslateY(18.0);
+            popup.show(dummyOwner, x, y);
+        }
 
         Interpolator easeOut = Interpolator.SPLINE(0.16, 1.0, 0.3, 1.0);
         activeTransition = new Timeline(
                 new KeyFrame(Duration.ZERO,
-                        new KeyValue(card.opacityProperty(), 0.0),
-                        new KeyValue(card.translateYProperty(), 18.0)
+                        new KeyValue(card.opacityProperty(), card.getOpacity()),
+                        new KeyValue(card.translateYProperty(), card.getTranslateY())
                 ),
                 new KeyFrame(Duration.millis(360),
                         new KeyValue(card.opacityProperty(), 1.0, easeOut),
@@ -291,8 +311,17 @@ public class WarningPopup {
         activeTransition.play();
     }
 
-    public void updateSeconds(int seconds) {
-        Platform.runLater(() -> updateSecondsSync(seconds));
+    public void updateSeconds(long sessionId, int seconds) {
+        Runnable task = () -> {
+            if (isShowing() && !hiding && activeSessionId == sessionId) {
+                updateSecondsSync(seconds);
+            }
+        };
+        if (Platform.isFxApplicationThread()) {
+            task.run();
+        } else {
+            Platform.runLater(task);
+        }
     }
 
     public void updateSecondsSync(int seconds) {
@@ -307,10 +336,9 @@ public class WarningPopup {
                 : "-fx-text-fill: #D98C4A;");
     }
 
-    private void hideAnimated(Runnable afterHide) {
+    private void hideAnimated() {
         if (hiding) return;
         if (!isShowing()) {
-            if (afterHide != null) afterHide.run();
             return;
         }
         hiding = true;
@@ -328,14 +356,12 @@ public class WarningPopup {
                         new KeyValue(card.translateYProperty(), 14.0, easeIn)
                 )
         );
-        activeTransition.setOnFinished(e -> {
-            hide();
-            if (afterHide != null) afterHide.run();
-        });
+        activeTransition.setOnFinished(e -> hide());
         activeTransition.play();
     }
 
     public void hide() {
+        activeSessionId = -1L;
         hiding = false;
         stopTransition();
         stopMistAnimation();

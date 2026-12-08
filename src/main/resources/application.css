@@ -54,6 +54,14 @@
     -fx-text-fill: #EAE4D7;
 }
 
+.ink-time-display-long {
+    -fx-font-size: 27px;
+}
+
+.ink-time-display-xlong {
+    -fx-font-size: 22px;
+}
+
 .ink-status-label {
     -fx-font-family: "KaiTi", "FangSong", "Noto Sans SC", serif;
     -fx-font-size: 13px;

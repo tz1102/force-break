@@ -40,6 +40,7 @@ public class LockScreenStage extends Stage {
 
         // 1. 无边框、禁止缩放、置顶。多屏模式下用无边框+精准覆盖最稳
         initStyle(StageStyle.UNDECORATED);
+        App.installStageIcon(this);
         setResizable(false);
         setAlwaysOnTop(true);
         setTitle("ForceBreak");

@@ -31,12 +31,19 @@ import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
 import java.awt.AWTException;
+import java.awt.BasicStroke;
+import java.awt.FontMetrics;
+import java.awt.RenderingHints;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
+import java.awt.image.BaseMultiResolutionImage;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import javax.imageio.ImageIO;
 
 public class App extends Application {
 
@@ -67,11 +74,13 @@ public class App extends Application {
     private CheckBox autoStartCheckbox;
 
     private TrayIcon trayIcon;
+    private volatile String lastTrayKey = "";
 
     private String customImagePath = "";
     private String lockMode = ConfigManager.MODE_INK;
     private int workMinutes = 60;
     private int currentTotalSeconds = 3600;
+    private int cycleTotalSeconds = 3600;
 
     private double dragOffsetX = 0;
     private double dragOffsetY = 0;
@@ -87,10 +96,36 @@ public class App extends Application {
         lockMode = configManager.getLockMode();
         String savedMessage = configManager.getMessage();
         currentTotalSeconds = workMinutes * 60;
+        cycleTotalSeconds = currentTotalSeconds;
 
-        countdownManager = new CountdownManager(this, this::updateTimeDisplay);
+        countdownManager = new CountdownManager(new CountdownManager.CountdownListener() {
+            @Override
+            public void onTick(int remainingSeconds) {
+                updateTimeDisplay(remainingSeconds);
+            }
+
+            @Override
+            public void onShowWarning(long sessionId, int remainingSeconds) {
+                showWarningPopup(sessionId, remainingSeconds);
+            }
+
+            @Override
+            public void onUpdateWarning(long sessionId, int remainingSeconds) {
+                updateWarningPopupTime(sessionId, remainingSeconds);
+            }
+
+            @Override
+            public void onDismissWarning() {
+                dismissWarningPopup();
+            }
+
+            @Override
+            public void onLockScreen() {
+                triggerLockScreen();
+            }
+        });
         warningPopup = new WarningPopup(
-                () -> countdownManager.addDelay(15),
+                sid -> countdownManager.addDelay(15, sid),
                 () -> System.out.println("用户忽略了弹窗")
         );
 
@@ -158,21 +193,25 @@ public class App extends Application {
     }
 
     private HBox buildHeaderBar() {
-        Label miniSeal = new Label("息");
-        miniSeal.setPrefSize(20, 20);
-        miniSeal.setMinSize(20, 20);
-        miniSeal.setMaxSize(20, 20);
-        miniSeal.setAlignment(Pos.CENTER);
-        miniSeal.setStyle(
-                "-fx-background-color: #C04231;" +
-                "-fx-background-radius: 3;" +
-                "-fx-border-color: rgba(247, 241, 229, 0.35);" +
-                "-fx-border-width: 1;" +
-                "-fx-border-radius: 3;" +
-                "-fx-font-family: 'KaiTi', 'FangSong', serif;" +
-                "-fx-font-size: 11px;" +
-                "-fx-text-fill: #F7F1E5;"
-        );
+        javafx.scene.Node headerBrandIcon = createBrandIconView(22.0);
+        if (headerBrandIcon == null) {
+            Label miniSeal = new Label("息");
+            miniSeal.setPrefSize(22, 22);
+            miniSeal.setMinSize(22, 22);
+            miniSeal.setMaxSize(22, 22);
+            miniSeal.setAlignment(Pos.CENTER);
+            miniSeal.setStyle(
+                    "-fx-background-color: #C04231;" +
+                    "-fx-background-radius: 4;" +
+                    "-fx-border-color: rgba(247, 241, 229, 0.35);" +
+                    "-fx-border-width: 1;" +
+                    "-fx-border-radius: 4;" +
+                    "-fx-font-family: 'KaiTi', 'FangSong', serif;" +
+                    "-fx-font-size: 11px;" +
+                    "-fx-text-fill: #F7F1E5;"
+            );
+            headerBrandIcon = miniSeal;
+        }
 
         Label brandTitle = new Label("ForceBreak");
         brandTitle.getStyleClass().add("ink-brand-title");
@@ -183,7 +222,7 @@ public class App extends Application {
         Label brandSub = new Label("夜墨护眼");
         brandSub.getStyleClass().add("ink-brand-subtitle");
 
-        HBox leftBrand = new HBox(8, miniSeal, brandTitle, dotSep, brandSub);
+        HBox leftBrand = new HBox(8, headerBrandIcon, brandTitle, dotSep, brandSub);
         leftBrand.setAlignment(Pos.CENTER_LEFT);
 
         Region dragSpacer = new Region();
@@ -448,9 +487,35 @@ public class App extends Application {
         }
     }
 
-    private void installStageIcon(Stage stage) {
-        try {
-            InputStream is = getClass().getResourceAsStream("/icon.png");
+    static ImageView createBrandIconView(double size) {
+        try (InputStream is = App.class.getResourceAsStream("/icons/icon-48.png")) {
+            if (is != null) {
+                ImageView iv = new ImageView(new Image(is));
+                iv.setFitWidth(size);
+                iv.setFitHeight(size);
+                iv.setPreserveRatio(true);
+                iv.setSmooth(true);
+                return iv;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    static void installStageIcon(Stage stage) {
+        int[] sizes = {16, 24, 32, 48, 64, 128, 256};
+        for (int s : sizes) {
+            try (InputStream is = App.class.getResourceAsStream("/icons/icon-" + s + ".png")) {
+                if (is != null) {
+                    stage.getIcons().add(new Image(is));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (!stage.getIcons().isEmpty()) {
+            return;
+        }
+        try (InputStream is = App.class.getResourceAsStream("/icon.png")) {
             if (is != null) {
                 stage.getIcons().add(new Image(is));
                 return;
@@ -476,6 +541,70 @@ public class App extends Application {
         stage.getIcons().add(img);
     }
 
+    private java.awt.Image loadStaticTrayIconImage() {
+        int[] traySizes = {16, 24, 32, 48, 64};
+        List<java.awt.Image> variants = new ArrayList<>();
+        for (int s : traySizes) {
+            try (InputStream is = getClass().getResourceAsStream("/icons/icon-" + s + ".png")) {
+                if (is != null) {
+                    BufferedImage bi = ImageIO.read(is);
+                    if (bi != null) {
+                        variants.add(bi);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (!variants.isEmpty()) {
+            return new BaseMultiResolutionImage(variants.toArray(new java.awt.Image[0]));
+        }
+        return buildDynamicTrayImage("--", false);
+    }
+
+    static java.awt.Image buildDynamicTrayImage(String displayStr, boolean urgent) {
+        int[] sizes = {16, 20, 24, 32, 48, 64};
+        java.awt.Color bgColor = urgent ? java.awt.Color.decode("#C04231") : java.awt.Color.decode("#183640");
+        java.awt.Color borderColor = urgent
+                ? new java.awt.Color(247, 241, 229, 96)
+                : new java.awt.Color(91, 135, 131, 180);
+        java.awt.Color textColor = java.awt.Color.decode("#F7F1E5");
+
+        java.awt.Image[] variants = new java.awt.Image[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            int s = sizes[i];
+            BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics2D g = img.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+
+            float arc = Math.max(4f, s * 0.24f);
+            float pad = s >= 32 ? 1.0f : 0.5f;
+            float boxSize = s - pad * 2f;
+
+            g.setColor(bgColor);
+            g.fill(new java.awt.geom.RoundRectangle2D.Float(pad, pad, boxSize, boxSize, arc, arc));
+
+            g.setColor(borderColor);
+            g.setStroke(new BasicStroke(Math.max(1.0f, s * 0.055f)));
+            g.draw(new java.awt.geom.RoundRectangle2D.Float(pad, pad, boxSize, boxSize, arc, arc));
+
+            float scaleRatio = displayStr.length() >= 3 ? 0.44f : (displayStr.length() == 2 ? 0.56f : 0.62f);
+            int fontSize = Math.max(9, Math.round(s * scaleRatio));
+            g.setFont(new java.awt.Font("Segoe UI", java.awt.Font.BOLD, fontSize));
+            FontMetrics fm = g.getFontMetrics();
+            float textWidth = (float) fm.getStringBounds(displayStr, g).getWidth();
+            float tx = (s - textWidth) * 0.5f;
+            float ty = (s - fm.getHeight()) * 0.5f + fm.getAscent();
+
+            g.setColor(textColor);
+            g.drawString(displayStr, tx, ty);
+            g.dispose();
+            variants[i] = img;
+        }
+        return new BaseMultiResolutionImage(variants);
+    }
+
     private void initSystemTray(Stage stage) {
         if (!SystemTray.isSupported()) {
             System.out.println("当前系统不支持系统托盘");
@@ -484,13 +613,7 @@ public class App extends Application {
 
         SystemTray tray = SystemTray.getSystemTray();
 
-        BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
-        java.awt.Graphics2D g = image.createGraphics();
-        g.setColor(java.awt.Color.decode("#234B54"));
-        g.fillRect(0, 0, 16, 16);
-        g.dispose();
-
-        trayIcon = new TrayIcon(image, "ForceBreak - Calculating...");
+        trayIcon = new TrayIcon(loadStaticTrayIconImage(), "ForceBreak - Calculating...");
         trayIcon.setImageAutoSize(true);
 
         trayIcon.addActionListener(e -> Platform.runLater(this::restorePanelFromTray));
@@ -541,7 +664,7 @@ public class App extends Application {
     private void applySettings() {
         try {
             int parsed = Integer.parseInt(workDurationInput.getText().trim());
-            workMinutes = Math.max(1, parsed);
+            workMinutes = Math.max(1, Math.min(CountdownManager.MAX_MINUTES, parsed));
         } catch (NumberFormatException ex) {
             workMinutes = 60;
         }
@@ -551,7 +674,8 @@ public class App extends Application {
         configManager.saveConfig(workMinutes, lockMessageInput.getText(), customImagePath, lockMode);
         AutoStartUtil.setAutoStart(autoStartCheckbox.isSelected());
 
-        updateTimeDisplay(workMinutes * 60);
+        cycleTotalSeconds = workMinutes * 60;
+        updateTimeDisplay(cycleTotalSeconds);
         countdownManager.startCountdown(workMinutes);
         hidePanelQuietly();
     }
@@ -569,18 +693,41 @@ public class App extends Application {
         System.exit(0);
     }
 
-    public void updateTimeDisplay(int totalSeconds) {
-        currentTotalSeconds = Math.max(0, totalSeconds);
-        int hours = currentTotalSeconds / 3600;
-        int minutes = (currentTotalSeconds % 3600) / 60;
-        int seconds = currentTotalSeconds % 60;
-
-        String timeStr = (hours > 0)
+    static String formatCountdown(int totalSeconds) {
+        int clamped = Math.max(0, totalSeconds);
+        int hours = clamped / 3600;
+        int minutes = (clamped % 3600) / 60;
+        int seconds = clamped % 60;
+        return (hours > 0)
                 ? String.format("%02d:%02d:%02d", hours, minutes, seconds)
                 : String.format("%02d:%02d", minutes, seconds);
+    }
+
+    static String timeDisplayVariantClass(String formatted) {
+        if (formatted == null) {
+            return "";
+        }
+        if (formatted.length() >= 9) {
+            return "ink-time-display-xlong";
+        }
+        if (formatted.length() >= 8) {
+            return "ink-time-display-long";
+        }
+        return "";
+    }
+
+    public void updateTimeDisplay(int totalSeconds) {
+        currentTotalSeconds = Math.max(0, totalSeconds);
+        cycleTotalSeconds = Math.max(Math.max(1, cycleTotalSeconds), currentTotalSeconds);
+        String timeStr = formatCountdown(currentTotalSeconds);
+        String variantClass = timeDisplayVariantClass(timeStr);
 
         Runnable uiUpdate = () -> {
             timeDisplayLabel.setText(timeStr);
+            timeDisplayLabel.getStyleClass().removeAll("ink-time-display-long", "ink-time-display-xlong");
+            if (!variantClass.isEmpty()) {
+                timeDisplayLabel.getStyleClass().add(variantClass);
+            }
             if (currentTotalSeconds <= 60) {
                 statusLabel.setText("即将入静歇息");
                 statusLabel.setStyle("-fx-text-fill: #D98C4A;");
@@ -589,7 +736,7 @@ public class App extends Application {
                 statusLabel.setStyle("-fx-text-fill: #9CA8B2;");
             }
             if (heroProgressArc != null) {
-                double totalSpan = Math.max(1.0, workMinutes * 60.0);
+                double totalSpan = Math.max(1.0, cycleTotalSeconds);
                 double progress = Math.max(0.0, Math.min(1.0, currentTotalSeconds / totalSpan));
                 heroProgressArc.setLength(-360.0 * progress);
                 heroProgressArc.setStroke(currentTotalSeconds <= 60 ? Color.web("#D98C4A") : Color.web("#5B8783"));
@@ -604,32 +751,26 @@ public class App extends Application {
 
         if (trayIcon != null) {
             int secSnapshot = currentTotalSeconds;
+            final String displayStr;
+            final boolean urgent;
+            if (secSnapshot >= 60) {
+                int displayMins = (int) Math.ceil(secSnapshot / 60.0);
+                displayStr = displayMins > 99 ? "99+" : String.valueOf(displayMins);
+                urgent = false;
+            } else {
+                displayStr = String.valueOf(secSnapshot);
+                urgent = true;
+            }
+            String trayKey = (urgent ? "U:" : "N:") + displayStr;
+            boolean needRedraw = !trayKey.equals(lastTrayKey);
+            if (needRedraw) {
+                lastTrayKey = trayKey;
+            }
             java.awt.EventQueue.invokeLater(() -> {
                 trayIcon.setToolTip("Time Left to Break: " + timeStr);
-
-                String displayStr;
-                java.awt.Color bgColor;
-                if (secSnapshot >= 60) {
-                    int displayMins = (int) Math.ceil(secSnapshot / 60.0);
-                    displayStr = displayMins > 99 ? "99+" : String.valueOf(displayMins);
-                    bgColor = java.awt.Color.decode("#234B54");
-                } else {
-                    displayStr = String.valueOf(secSnapshot);
-                    bgColor = java.awt.Color.decode("#C04231");
+                if (needRedraw) {
+                    trayIcon.setImage(buildDynamicTrayImage(displayStr, urgent));
                 }
-
-                BufferedImage dynamicImage = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
-                java.awt.Graphics2D g = dynamicImage.createGraphics();
-                g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                g.setColor(bgColor);
-                g.fillRect(0, 0, 16, 16);
-                g.setColor(java.awt.Color.decode("#F7F1E5"));
-                g.setFont(new java.awt.Font("Arial", java.awt.Font.BOLD, 10));
-                int stringWidth = g.getFontMetrics().stringWidth(displayStr);
-                g.drawString(displayStr, (16 - stringWidth) / 2, 12);
-                g.dispose();
-
-                trayIcon.setImage(dynamicImage);
             });
         }
     }
@@ -687,28 +828,33 @@ public class App extends Application {
         return out;
     }
 
-    public void showWarningPopup() {
-        if (!warningPopup.isShowing()) {
-            warningPopup.showAtBottomRight();
+    public void showWarningPopup(long sessionId, int remainingSeconds) {
+        if (warningPopup != null) {
+            warningPopup.showAtBottomRight(sessionId, remainingSeconds);
         }
     }
 
-    public void updateWarningPopupTime(int seconds) {
-        if (warningPopup.isShowing()) {
-            warningPopup.updateSeconds(seconds);
+    public void updateWarningPopupTime(long sessionId, int seconds) {
+        if (warningPopup != null) {
+            warningPopup.updateSeconds(sessionId, seconds);
+        }
+    }
+
+    public void dismissWarningPopup() {
+        if (warningPopup != null) {
+            warningPopup.hide();
         }
     }
 
     public void triggerLockScreen() {
-        if (warningPopup != null && warningPopup.isShowing()) {
-            warningPopup.hide();
-        }
+        dismissWarningPopup();
         LockScreenManager.showAllScreens(
                 lockMessageInput.getText(),
                 customImagePath,
                 lockMode,
                 () -> {
                     System.out.println("用户已解锁，重新开始计时...");
+                    cycleTotalSeconds = workMinutes * 60;
                     countdownManager.startCountdown(workMinutes);
                 }
         );
