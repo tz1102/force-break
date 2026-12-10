@@ -32,7 +32,7 @@ public class LockScreenStage extends Stage {
     private final Region sealFrame;
     private final Rectangle hoverAura;
 
-    private InkWashCanvas inkCanvas;
+    private LockSceneCanvas sceneCanvas;
     private boolean unlocking = false;
 
     public LockScreenStage(Screen screen, Runnable onUnlockRequest) {
@@ -127,8 +127,8 @@ public class LockScreenStage extends Stage {
 
         // 点击水墨画卷任意空白处，轻泛水波涟漪（不触发解锁）
         root.setOnMouseClicked(e -> {
-            if (!unlocking && inkCanvas != null) {
-                inkCanvas.triggerAmbientRipple(e.getX(), e.getY());
+            if (!unlocking && sceneCanvas != null) {
+                sceneCanvas.triggerAmbientRipple(e.getX(), e.getY());
             }
         });
 
@@ -185,6 +185,27 @@ public class LockScreenStage extends Stage {
             String lockMode,
             InkWashCanvas.WeatherType initialWeather
     ) {
+        updateContent(message, imagePath, lockMode, SceneTheme.INK_RIVER, initialWeather);
+    }
+
+    public void updateContent(
+            String message,
+            String imagePath,
+            String lockMode,
+            SceneTheme concreteTheme,
+            InkWashCanvas.WeatherType initialWeather
+    ) {
+        updateContent(message, imagePath, lockMode, concreteTheme, initialWeather, true);
+    }
+
+    public void updateContent(
+            String message,
+            String imagePath,
+            String lockMode,
+            SceneTheme concreteTheme,
+            InkWashCanvas.WeatherType initialWeather,
+            boolean primaryDisplay
+    ) {
         unlocking = false;
         setOpacity(1.0);
         messageLabel.setOpacity(1.0);
@@ -202,33 +223,69 @@ public class LockScreenStage extends Stage {
             messageLabel.setManaged(true);
         }
 
-        if (inkCanvas != null) {
-            inkCanvas.stopAnimation();
-            root.getChildren().remove(inkCanvas);
+        if (sceneCanvas != null) {
+            sceneCanvas.stopAnimation();
+            root.getChildren().remove(sceneCanvas.asNode());
         }
 
         Rectangle2D bounds = screen.getBounds();
+        root.setPrefSize(bounds.getWidth(), bounds.getHeight());
         long seed = Double.doubleToLongBits(bounds.getMinX() * 31 + bounds.getMinY() * 17 + bounds.getWidth());
-        inkCanvas = new InkWashCanvas(bounds.getWidth(), bounds.getHeight(), lockMode, imagePath, seed, initialWeather);
-        inkCanvas.setMouseTransparent(true);
-        root.getChildren().add(0, inkCanvas);
+        SceneTheme resolved = (concreteTheme != null && concreteTheme != SceneTheme.RANDOM)
+                ? concreteTheme
+                : SceneTheme.INK_RIVER;
+
+        if (ConfigManager.MODE_INK.equals(lockMode) && resolved.isAnimeTheme()) {
+            var themeVideo = SceneMediaResolver.resolveThemeVideoUri(resolved);
+            sceneCanvas = themeVideo
+                    .map(uri -> (LockSceneCanvas) new VideoSceneCanvas(
+                            bounds.getWidth(), bounds.getHeight(), uri, resolved, seed, primaryDisplay))
+                    .orElseGet(() -> new AnimeSceneCanvas(bounds.getWidth(), bounds.getHeight(), resolved, seed));
+        } else {
+            var customVideo = primaryDisplay
+                    ? SceneMediaResolver.resolveCustomVideoUri(imagePath)
+                    : java.util.Optional.<java.net.URI>empty();
+            sceneCanvas = customVideo
+                    .map(uri -> (LockSceneCanvas) new VideoSceneCanvas(
+                            bounds.getWidth(), bounds.getHeight(), uri, SceneTheme.INK_RIVER, seed, true))
+                    .orElseGet(() -> new InkWashCanvas(bounds.getWidth(), bounds.getHeight(), lockMode, imagePath, seed, initialWeather));
+        }
+        sceneCanvas.asNode().setMouseTransparent(true);
+        root.getChildren().add(0, sceneCanvas.asNode());
     }
 
     public void previewWeatherFrame(InkWashCanvas.WeatherType weather, double sampleTimeSec) {
-        if (inkCanvas != null) {
-            inkCanvas.setWeatherForPreview(weather, sampleTimeSec);
+        if (sceneCanvas instanceof InkWashCanvas inkWash) {
+            inkWash.setWeatherForPreview(weather, sampleTimeSec);
+        }
+    }
+
+    public void previewThemeFrame(double sampleTimeSec) {
+        if (sceneCanvas instanceof AnimeSceneCanvas anime) {
+            anime.renderPreviewFrame(sampleTimeSec);
         }
     }
 
     public void startAnimation() {
-        if (inkCanvas != null) {
-            inkCanvas.startAnimation();
+        if (sceneCanvas != null) {
+            sceneCanvas.startAnimation();
         }
     }
 
     public void stopAnimation() {
-        if (inkCanvas != null) {
-            inkCanvas.stopAnimation();
+        if (sceneCanvas != null) {
+            sceneCanvas.stopAnimation();
+        }
+    }
+
+    public void disposeStage() {
+        stopAnimation();
+        if (sceneCanvas != null) {
+            root.getChildren().remove(sceneCanvas.asNode());
+            sceneCanvas = null;
+        }
+        if (isShowing()) {
+            hide();
         }
     }
 
@@ -239,12 +296,12 @@ public class LockScreenStage extends Stage {
         unlocking = true;
 
         double[] origin = resolveSealOrigin();
-        if (inkCanvas == null) {
+        if (sceneCanvas == null) {
             if (onFinished != null) onFinished.run();
             return;
         }
 
-        inkCanvas.playUnlockRipple(origin[0], origin[1], this::applyUnlockProgressVisuals, onFinished);
+        sceneCanvas.playUnlockRipple(origin[0], origin[1], this::applyUnlockProgressVisuals, onFinished);
     }
 
     private void applyUnlockProgressVisuals(double progress) {
@@ -273,8 +330,8 @@ public class LockScreenStage extends Stage {
     public void previewUnlockFrame(double progress) {
         double[] origin = resolveSealOrigin();
         applyUnlockProgressVisuals(progress);
-        if (inkCanvas != null) {
-            inkCanvas.renderUnlockPreviewFrame(origin[0], origin[1], progress);
+        if (sceneCanvas instanceof InkWashCanvas inkWash) {
+            inkWash.renderUnlockPreviewFrame(origin[0], origin[1], progress);
         }
     }
 

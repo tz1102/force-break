@@ -370,6 +370,13 @@ public class WarningPopup {
         }
     }
 
+    public void dispose() {
+        hide();
+        if (dummyOwner != null && dummyOwner.isShowing()) {
+            dummyOwner.close();
+        }
+    }
+
     private void stopTransition() {
         if (activeTransition != null) {
             activeTransition.stop();

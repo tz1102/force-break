@@ -2,6 +2,7 @@ package com.tz1102.forcebreak;
 
 import javafx.animation.AnimationTimer;
 import javafx.scene.CacheHint;
+import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -33,7 +34,7 @@ import java.util.function.DoubleConsumer;
  * 3. 四季夜色随机流转（月明清夜 / 寒江细雨 / 独钓寒江雪 / 云深雾锁），平滑 3.5 秒过渡；
  * 4. 解锁水波使用原生矢量空心椭圆池 + 朱砂柔晕，SWPipeline 下保持流畅高帧率。
  */
-public class InkWashCanvas extends StackPane {
+public class InkWashCanvas extends StackPane implements LockSceneCanvas {
 
     public enum WeatherType {
         CLEAR_MOON,
@@ -262,6 +263,11 @@ public class InkWashCanvas extends StackPane {
 
         initAmbientRipplePool();
         initUnlockWavePool();
+    }
+
+    @Override
+    public Node asNode() {
+        return this;
     }
 
     private void initMistNodes(long seed, WritableImage mistPuffSprite) {
@@ -691,7 +697,9 @@ public class InkWashCanvas extends StackPane {
         try {
             File f = new File(imagePath);
             if (f.exists() && f.isFile()) {
-                Image img = new Image(f.toURI().toString());
+                double maxW = Math.ceil(stageWidth * 1.25);
+                double maxH = Math.ceil(stageHeight * 1.25);
+                Image img = new Image(f.toURI().toString(), maxW, maxH, true, true, false);
                 if (!img.isError() && img.getWidth() > 0 && img.getHeight() > 0) {
                     return img;
                 }

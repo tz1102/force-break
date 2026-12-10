@@ -33,6 +33,7 @@
             </goals>
             <configuration>
               <transformers>
+                <transformer />
                 <transformer>
                   <mainClass>com.tz1102.forcebreak.Launcher</mainClass>
                 </transformer>
@@ -44,6 +45,8 @@
                     <exclude>META-INF/*.SF</exclude>
                     <exclude>META-INF/*.DSA</exclude>
                     <exclude>META-INF/*.RSA</exclude>
+                    <exclude>META-INF/substrate/**</exclude>
+                    <exclude>com/sun/javafx/scene/control/skin/caspian/**</exclude>
                   </excludes>
                 </filter>
               </filters>

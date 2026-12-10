@@ -7,7 +7,9 @@ import javafx.stage.Stage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LockScreenManager {
@@ -18,21 +20,38 @@ public class LockScreenManager {
     private static String currentMessage;
     private static String currentImagePath;
     private static String currentLockMode = ConfigManager.MODE_INK;
+    private static SceneTheme currentTheme = SceneTheme.INK_RIVER;
+    private static SceneTheme lastShownConcreteTheme = null;
     private static InkWashCanvas.WeatherType currentWeather = InkWashCanvas.WeatherType.CLEAR_MOON;
     private static Runnable currentOnUnlock;
     private static ListChangeListener<Screen> screenChangeListener;
 
     public static void showAllScreens(String message, String imagePath, Runnable onUnlock) {
-        showAllScreens(message, imagePath, ConfigManager.MODE_INK, onUnlock);
+        showAllScreens(message, imagePath, ConfigManager.MODE_INK, SceneTheme.RANDOM, onUnlock);
     }
 
     public static void showAllScreens(String message, String imagePath, String lockMode, Runnable onUnlock) {
+        showAllScreens(message, imagePath, lockMode, SceneTheme.RANDOM, onUnlock);
+    }
+
+    public static void showAllScreens(
+            String message,
+            String imagePath,
+            String lockMode,
+            SceneTheme requestedTheme,
+            Runnable onUnlock
+    ) {
         hideAll();
 
         currentMessage = message;
         currentImagePath = imagePath;
         currentLockMode = ConfigManager.MODE_IMAGE.equalsIgnoreCase(lockMode)
                 ? ConfigManager.MODE_IMAGE : ConfigManager.MODE_INK;
+        SceneTheme req = requestedTheme != null ? requestedTheme : SceneTheme.RANDOM;
+        currentTheme = req.resolveForSession(lastShownConcreteTheme, ThreadLocalRandom.current());
+        if (ConfigManager.MODE_INK.equals(currentLockMode)) {
+            lastShownConcreteTheme = currentTheme;
+        }
         InkWashCanvas.WeatherType[] allWeathers = InkWashCanvas.WeatherType.values();
         currentWeather = allWeathers[ThreadLocalRandom.current().nextInt(allWeathers.length)];
         currentOnUnlock = onUnlock;
@@ -51,10 +70,23 @@ public class LockScreenManager {
 
     private static void buildStages() {
         Runnable triggerUnlockWave = LockScreenManager::triggerUnlockAcrossAllScreens;
+        List<Screen> screens = Screen.getScreens();
+        Screen primary = Screen.getPrimary();
+        boolean matchedPrimary = false;
+        for (Screen s : screens) {
+            if (s.equals(primary)) {
+                matchedPrimary = true;
+                break;
+            }
+        }
 
-        for (Screen screen : Screen.getScreens()) {
+        for (int i = 0; i < screens.size(); i++) {
+            Screen screen = screens.get(i);
+            boolean isPrimaryDisplay = matchedPrimary ? screen.equals(primary) : (i == 0);
             LockScreenStage stage = new LockScreenStage(screen, triggerUnlockWave);
-            stage.updateContent(currentMessage, currentImagePath, currentLockMode, currentWeather);
+            stage.updateContent(
+                    currentMessage, currentImagePath, currentLockMode,
+                    currentTheme, currentWeather, isPrimaryDisplay);
             stage.focusedProperty().addListener((obs, wasFocused, isNowFocused) -> {
                 if (wasFocused && !isNowFocused && isLocked && !rebuilding && !unlocking) {
                     Platform.runLater(() -> {
@@ -122,15 +154,13 @@ public class LockScreenManager {
 
     private static void hideStagesOnly() {
         for (LockScreenStage stage : activeStages) {
-            stage.stopAnimation();
-            if (stage.isShowing()) {
-                stage.hide();
-            }
+            stage.disposeStage();
         }
         activeStages.clear();
     }
 
     public static void hideAll() {
+        boolean wasLocked = isLocked || !activeStages.isEmpty();
         isLocked = false;
         unlocking = false;
         if (screenChangeListener != null) {
@@ -139,5 +169,12 @@ public class LockScreenManager {
         }
         hideStagesOnly();
         currentOnUnlock = null;
+        if (wasLocked && !rebuilding) {
+            CompletableFuture.delayedExecutor(1500, TimeUnit.MILLISECONDS).execute(() -> {
+                if (!isLocked) {
+                    System.gc();
+                }
+            });
+        }
     }
 }

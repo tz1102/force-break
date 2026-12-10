@@ -6,6 +6,8 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
+import javafx.geometry.VPos;
 import javafx.scene.CacheHint;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
@@ -26,6 +28,7 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.SVGPath;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.stage.FileChooser;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.util.Duration;
@@ -43,6 +46,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import javax.imageio.ImageIO;
 
 public class App extends Application {
@@ -67,6 +71,8 @@ public class App extends Application {
     private TextField workDurationInput;
     private ToggleButton inkModeBtn;
     private ToggleButton imageModeBtn;
+    private Label row2Label;
+    private VBox themeRowControls;
     private Button selectImageBtn;
     private Label selectedImageLabel;
     private HBox imageRowControls;
@@ -75,9 +81,14 @@ public class App extends Application {
 
     private TrayIcon trayIcon;
     private volatile String lastTrayKey = "";
+    private SingleInstanceGuard instanceGuard;
+    private boolean trayAvailable = false;
+    private boolean compactLayout = false;
+    private double panelHeight = PANEL_HEIGHT;
 
     private String customImagePath = "";
     private String lockMode = ConfigManager.MODE_INK;
+    private SceneTheme selectedTheme = SceneTheme.RANDOM;
     private int workMinutes = 60;
     private int currentTotalSeconds = 3600;
     private int cycleTotalSeconds = 3600;
@@ -90,10 +101,23 @@ public class App extends Application {
         this.primaryStage = stage;
         Platform.setImplicitExit(false);
 
+        instanceGuard = SingleInstanceGuard.tryAcquireDefault(() -> Platform.runLater(this::restorePanelFromTray));
+        if (instanceGuard == null) {
+            Platform.exit();
+            System.exit(0);
+            return;
+        }
+        CompletableFuture.runAsync(AutoStartUtil::syncAutoStartPathIfNeeded);
+
+        Rectangle2D visualBounds = Screen.getPrimary().getVisualBounds();
+        compactLayout = visualBounds.getHeight() < PANEL_HEIGHT + 20.0;
+        panelHeight = compactLayout ? Math.min(PANEL_HEIGHT, Math.max(520.0, visualBounds.getHeight() - 12.0)) : PANEL_HEIGHT;
+
         configManager = new ConfigManager();
         workMinutes = configManager.getWorkMinutes();
         customImagePath = configManager.getImagePath();
         lockMode = configManager.getLockMode();
+        selectedTheme = SceneTheme.fromId(configManager.getSceneTheme());
         String savedMessage = configManager.getMessage();
         currentTotalSeconds = workMinutes * 60;
         cycleTotalSeconds = currentTotalSeconds;
@@ -150,16 +174,16 @@ public class App extends Application {
         saveBtn.setOnAction(e -> applySettings());
 
         VBox bottomBox = new VBox(saveBtn);
-        bottomBox.setPadding(new Insets(16, 22, 22, 22));
+        bottomBox.setPadding(compactLayout ? new Insets(10, 22, 14, 22) : new Insets(16, 22, 22, 22));
 
         Region flexGap = new Region();
         VBox.setVgrow(flexGap, Priority.ALWAYS);
 
         rootBox = new VBox(headerBar, heroPane, formPanel, flexGap, bottomBox);
         rootBox.getStyleClass().add("ink-window");
-        rootBox.setPrefSize(PANEL_WIDTH, PANEL_HEIGHT);
+        rootBox.setPrefSize(PANEL_WIDTH, panelHeight);
 
-        Scene scene = new Scene(rootBox, PANEL_WIDTH, PANEL_HEIGHT, Color.web("#0E1318"));
+        Scene scene = new Scene(rootBox, PANEL_WIDTH, panelHeight, Color.web("#0E1318"));
         try {
             scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/application.css")).toExternalForm());
         } catch (Exception e) {
@@ -185,8 +209,16 @@ public class App extends Application {
         installStageIcon(primaryStage);
         initSystemTray(primaryStage);
 
-        primaryStage.show();
-        startHeroAnimation();
+        double initX = visualBounds.getMinX() + Math.max(0.0, (visualBounds.getWidth() - PANEL_WIDTH) * 0.5);
+        double initY = visualBounds.getMinY() + Math.max(4.0, (visualBounds.getHeight() - panelHeight) * 0.5);
+        primaryStage.setX(initX);
+        primaryStage.setY(initY);
+
+        boolean silentLaunch = getParameters().getRaw().contains("--silent");
+        if (!silentLaunch || !trayAvailable) {
+            primaryStage.show();
+            startHeroAnimation();
+        }
 
         updateTimeDisplay(workMinutes * 60);
         countdownManager.startCountdown(workMinutes);
@@ -247,8 +279,11 @@ public class App extends Application {
             dragOffsetY = e.getScreenY() - primaryStage.getY();
         });
         header.setOnMouseDragged(e -> {
-            primaryStage.setX(e.getScreenX() - dragOffsetX);
-            primaryStage.setY(e.getScreenY() - dragOffsetY);
+            double rawX = e.getScreenX() - dragOffsetX;
+            double rawY = e.getScreenY() - dragOffsetY;
+            double[] clamped = clampWindowPosition(rawX, rawY);
+            primaryStage.setX(clamped[0]);
+            primaryStage.setY(clamped[1]);
         });
         header.setOnMouseReleased(e -> draggingWindow = false);
 
@@ -275,7 +310,7 @@ public class App extends Application {
 
     private StackPane buildHeroTimepiece() {
         double heroW = PANEL_WIDTH - 2;
-        double heroH = 186.0;
+        double heroH = compactLayout ? 142.0 : 186.0;
 
         // 静态夜空远山底图离线单次烘焙并缓存
         ImageView heroBackdropView = new ImageView(bakeHeroBackdrop(heroW, heroH));
@@ -287,11 +322,11 @@ public class App extends Application {
         heroMistView.setOpacity(0.75);
         heroMistView.setCache(true);
         heroMistView.setCacheHint(CacheHint.SPEED);
-        heroMistView.relocate(0, heroH * 0.54);
+        heroMistView.relocate(0, heroH * 0.46);
 
         double cx = heroW * 0.5;
         double cy = heroH * 0.47;
-        double r = 75.0;
+        double r = compactLayout ? 56.0 : 75.0;
 
         Circle trackRing = new Circle(cx, cy, r);
         trackRing.setManaged(false);
@@ -327,7 +362,6 @@ public class App extends Application {
         hero.setPrefSize(heroW, heroH);
         hero.setMinHeight(heroH);
         hero.setMaxHeight(heroH);
-        hero.setClip(new javafx.scene.shape.Rectangle(heroW, heroH));
         return hero;
     }
 
@@ -360,7 +394,7 @@ public class App extends Application {
     private VBox buildSettingsForm(String savedMessage) {
         GridPane grid = new GridPane();
         grid.setHgap(14);
-        grid.setVgap(16);
+        grid.setVgap(compactLayout ? 10 : 14);
 
         ColumnConstraints labelCol = new ColumnConstraints();
         labelCol.setMinWidth(68);
@@ -380,15 +414,15 @@ public class App extends Application {
         HBox durationBox = new HBox(10, workDurationInput, minUnit);
         durationBox.setAlignment(Pos.CENTER_LEFT);
 
-        // 2. 锁屏方式（动态水墨 vs 自定义配图）
+        // 2. 锁屏方式（动态意境画卷 vs 自定义配图）
         ToggleGroup modeGroup = new ToggleGroup();
-        inkModeBtn = new ToggleButton("纯动态水墨山水");
+        inkModeBtn = new ToggleButton("动态意境画卷");
         inkModeBtn.setToggleGroup(modeGroup);
         inkModeBtn.getStyleClass().add("ink-segment-btn");
         inkModeBtn.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(inkModeBtn, Priority.ALWAYS);
 
-        imageModeBtn = new ToggleButton("自定义配图");
+        imageModeBtn = new ToggleButton("自定义图/视频");
         imageModeBtn.setToggleGroup(modeGroup);
         imageModeBtn.getStyleClass().add("ink-segment-btn");
         imageModeBtn.setMaxWidth(Double.MAX_VALUE);
@@ -400,7 +434,6 @@ public class App extends Application {
             inkModeBtn.setSelected(true);
         }
 
-        // 防止点击已选中按钮导致两个都没选中
         modeGroup.selectedToggleProperty().addListener((obs, oldT, newT) -> {
             if (newT == null) {
                 if (oldT != null) oldT.setSelected(true);
@@ -414,24 +447,59 @@ public class App extends Application {
         modeSegment.getStyleClass().add("ink-segment-group");
         modeSegment.setMaxWidth(Double.MAX_VALUE);
 
-        // 3. 锁屏配图
-        selectImageBtn = new Button("选择图片");
+        // 3A. 画卷主题选择区（两行胶囊 + 右侧一键预览，上下文切换不新增行高）
+        ToggleGroup themeGroup = new ToggleGroup();
+        ToggleButton randomBtn = createThemeChip(SceneTheme.RANDOM, themeGroup);
+        ToggleButton inkRiverBtn = createThemeChip(SceneTheme.INK_RIVER, themeGroup);
+        ToggleButton fireflyBtn = createThemeChip(SceneTheme.ANIME_FIREFLY, themeGroup);
+        ToggleButton rainBtn = createThemeChip(SceneTheme.ANIME_RAIN, themeGroup);
+        ToggleButton starseaBtn = createThemeChip(SceneTheme.ANIME_STARSEA, themeGroup);
+
+        Button previewThemeBtn = new Button("预览");
+        previewThemeBtn.getStyleClass().add("ink-btn-preview");
+        previewThemeBtn.setMinWidth(56);
+        previewThemeBtn.setTooltip(new Tooltip("立即预览当前画卷锁屏效果（不影响后台倒计时）"));
+        previewThemeBtn.setOnAction(e -> previewLockScreen());
+
+        HBox themeRow1 = new HBox(6, randomBtn, inkRiverBtn, previewThemeBtn);
+        themeRow1.setAlignment(Pos.CENTER_LEFT);
+        HBox themeRow2 = new HBox(6, fireflyBtn, rainBtn, starseaBtn);
+        themeRow2.setAlignment(Pos.CENTER_LEFT);
+        themeRowControls = new VBox(6, themeRow1, themeRow2);
+
+        themeGroup.selectedToggleProperty().addListener((obs, oldT, newT) -> {
+            if (newT == null) {
+                if (oldT != null) oldT.setSelected(true);
+                return;
+            }
+            Object ud = newT.getUserData();
+            if (ud instanceof SceneTheme st) {
+                selectedTheme = st;
+                refreshStatusSubtitle();
+            }
+        });
+
+        // 3B. 自定义配图 / 视频选择区 + 预览
+        selectImageBtn = new Button("选择文件");
         selectImageBtn.getStyleClass().add("ink-btn-secondary");
+        selectImageBtn.setMinWidth(Region.USE_PREF_SIZE);
 
         String imageLabelText = (customImagePath == null || customImagePath.isEmpty())
                 ? "未选择文件"
                 : new File(customImagePath).getName();
         selectedImageLabel = new Label(imageLabelText);
         selectedImageLabel.getStyleClass().add("ink-file-name");
-        selectedImageLabel.setMaxWidth(190);
+        selectedImageLabel.setMaxWidth(Double.MAX_VALUE);
         selectedImageLabel.setMinWidth(0);
         selectedImageLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         HBox.setHgrow(selectedImageLabel, Priority.ALWAYS);
 
         selectImageBtn.setOnAction(e -> {
             FileChooser fileChooser = new FileChooser();
-            fileChooser.setTitle("选择锁屏显示的图片");
+            fileChooser.setTitle("选择锁屏显示的图片或视频");
             fileChooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("图片与视频文件", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.mp4", "*.m4v"),
+                    new FileChooser.ExtensionFilter("视频文件", "*.mp4", "*.m4v"),
                     new FileChooser.ExtensionFilter("图片文件", "*.png", "*.jpg", "*.jpeg", "*.gif")
             );
             File selectedFile = fileChooser.showOpenDialog(primaryStage);
@@ -439,16 +507,27 @@ public class App extends Application {
                 customImagePath = selectedFile.getAbsolutePath();
                 selectedImageLabel.setText(selectedFile.getName());
                 imageModeBtn.setSelected(true);
+                refreshStatusSubtitle();
             }
         });
 
-        imageRowControls = new HBox(10, selectImageBtn, selectedImageLabel);
+        Button previewImgBtn = new Button("预览");
+        previewImgBtn.getStyleClass().add("ink-btn-preview");
+        previewImgBtn.setMinWidth(56);
+        previewImgBtn.setTooltip(new Tooltip("预览当前自定义图片或视频锁屏效果"));
+        previewImgBtn.setOnAction(e -> previewLockScreen());
+
+        imageRowControls = new HBox(8, selectImageBtn, selectedImageLabel, previewImgBtn);
         imageRowControls.setAlignment(Pos.CENTER_LEFT);
+
+        StackPane row2Stack = new StackPane(themeRowControls, imageRowControls);
+        row2Stack.setAlignment(Pos.CENTER_LEFT);
+        row2Label = createFieldLabel("画卷主题");
         updateImageRowVisualState();
 
         // 4. 锁屏寄语
         lockMessageInput = new TextField(savedMessage);
-        lockMessageInput.setPromptText("留空则仅展示动态水墨画卷");
+        lockMessageInput.setPromptText("留空则仅展示动态意境画卷");
         lockMessageInput.getStyleClass().add("ink-input");
 
         // 5. 开机自启
@@ -460,8 +539,8 @@ public class App extends Application {
         grid.add(durationBox, 1, 0);
         grid.add(createFieldLabel("锁屏方式"), 0, 1);
         grid.add(modeSegment, 1, 1);
-        grid.add(createFieldLabel("锁屏配图"), 0, 2);
-        grid.add(imageRowControls, 1, 2);
+        grid.add(row2Label, 0, 2);
+        grid.add(row2Stack, 1, 2);
         grid.add(createFieldLabel("锁屏寄语"), 0, 3);
         grid.add(lockMessageInput, 1, 3);
         grid.add(createFieldLabel("开机启动"), 0, 4);
@@ -469,9 +548,22 @@ public class App extends Application {
 
         VBox formPanel = new VBox(grid);
         formPanel.getStyleClass().add("ink-form-panel");
-        formPanel.setPadding(new Insets(20, 20, 20, 20));
+        formPanel.setPadding(compactLayout ? new Insets(12, 18, 12, 18) : new Insets(18, 20, 18, 20));
         VBox.setMargin(formPanel, new Insets(4, 22, 0, 22));
         return formPanel;
+    }
+
+    private ToggleButton createThemeChip(SceneTheme theme, ToggleGroup group) {
+        ToggleButton btn = new ToggleButton(theme.getDisplayName());
+        btn.setToggleGroup(group);
+        btn.setUserData(theme);
+        btn.getStyleClass().add("ink-theme-chip");
+        btn.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(btn, Priority.ALWAYS);
+        if (theme == selectedTheme) {
+            btn.setSelected(true);
+        }
+        return btn;
     }
 
     private Label createFieldLabel(String text) {
@@ -481,10 +573,31 @@ public class App extends Application {
     }
 
     private void updateImageRowVisualState() {
-        if (imageRowControls != null) {
-            boolean isImageMode = ConfigManager.MODE_IMAGE.equals(lockMode);
-            imageRowControls.setOpacity(isImageMode ? 1.0 : 0.85);
+        boolean isImageMode = ConfigManager.MODE_IMAGE.equals(lockMode);
+        if (themeRowControls != null) {
+            themeRowControls.setVisible(!isImageMode);
+            themeRowControls.setManaged(!isImageMode);
         }
+        if (imageRowControls != null) {
+            imageRowControls.setVisible(isImageMode);
+            imageRowControls.setManaged(isImageMode);
+        }
+        if (row2Label != null) {
+            row2Label.setText(isImageMode ? "锁屏媒体" : "画卷主题");
+            GridPane.setValignment(row2Label, isImageMode ? VPos.CENTER : VPos.TOP);
+            GridPane.setMargin(row2Label, isImageMode ? Insets.EMPTY : new Insets(5, 0, 0, 0));
+        }
+        refreshStatusSubtitle();
+    }
+
+    private void refreshStatusSubtitle() {
+        if (statusLabel == null || currentTotalSeconds <= 60) {
+            return;
+        }
+        statusLabel.setText(ConfigManager.MODE_IMAGE.equals(lockMode)
+                ? (SceneMediaResolver.isVideoFilePath(customImagePath) ? "专注计时 · 视频壁纸" : "专注计时 · 配图模式")
+                : "专注计时 · " + selectedTheme.getDisplayName());
+        statusLabel.setStyle("-fx-text-fill: #9CA8B2;");
     }
 
     static ImageView createBrandIconView(double size) {
@@ -608,28 +721,38 @@ public class App extends Application {
     private void initSystemTray(Stage stage) {
         if (!SystemTray.isSupported()) {
             System.out.println("当前系统不支持系统托盘");
+            trayAvailable = false;
             return;
         }
 
         SystemTray tray = SystemTray.getSystemTray();
 
-        trayIcon = new TrayIcon(loadStaticTrayIconImage(), "ForceBreak - Calculating...");
+        trayIcon = new TrayIcon(loadStaticTrayIconImage(), "ForceBreak · 夜墨护眼计时准备中");
         trayIcon.setImageAutoSize(true);
 
         trayIcon.addActionListener(e -> Platform.runLater(this::restorePanelFromTray));
 
         java.awt.PopupMenu popup = new java.awt.PopupMenu();
+        java.awt.Font menuFont = new java.awt.Font("Microsoft YaHei UI", java.awt.Font.PLAIN, 12);
+        popup.setFont(menuFont);
 
-        java.awt.MenuItem showItem = new java.awt.MenuItem("Show Panel");
+        java.awt.MenuItem showItem = new java.awt.MenuItem("打开主面板");
+        showItem.setFont(menuFont);
         showItem.addActionListener(e -> Platform.runLater(this::restorePanelFromTray));
 
-        java.awt.MenuItem exitItem = new java.awt.MenuItem("Exit");
+        java.awt.MenuItem lockNowItem = new java.awt.MenuItem("立即锁屏歇息");
+        lockNowItem.setFont(menuFont);
+        lockNowItem.addActionListener(e -> Platform.runLater(this::triggerLockScreen));
+
+        java.awt.MenuItem exitItem = new java.awt.MenuItem("退出 ForceBreak");
+        exitItem.setFont(menuFont);
         exitItem.addActionListener(e -> {
             tray.remove(trayIcon);
             realExit();
         });
 
         popup.add(showItem);
+        popup.add(lockNowItem);
         popup.addSeparator();
         popup.add(exitItem);
 
@@ -637,20 +760,53 @@ public class App extends Application {
 
         try {
             tray.add(trayIcon);
+            trayAvailable = true;
         } catch (AWTException e) {
+            trayAvailable = false;
             System.out.println("无法将图标添加到系统托盘");
         }
+    }
+
+    private double[] clampWindowPosition(double rawX, double rawY) {
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (Screen s : Screen.getScreens()) {
+            Rectangle2D vb = s.getVisualBounds();
+            minX = Math.min(minX, vb.getMinX());
+            minY = Math.min(minY, vb.getMinY());
+            maxX = Math.max(maxX, vb.getMaxX());
+            maxY = Math.max(maxY, vb.getMaxY());
+        }
+        if (!Double.isFinite(minX)) {
+            Rectangle2D vb = Screen.getPrimary().getVisualBounds();
+            minX = vb.getMinX();
+            minY = vb.getMinY();
+            maxX = vb.getMaxX();
+            maxY = vb.getMaxY();
+        }
+        double clampedX = Math.max(minX - PANEL_WIDTH + 80.0, Math.min(rawX, maxX - 80.0));
+        double clampedY = Math.max(minY, Math.min(rawY, maxY - 48.0));
+        return new double[]{clampedX, clampedY};
     }
 
     private void restorePanelFromTray() {
         rootBox.setOpacity(1.0);
         primaryStage.setIconified(false);
+        double[] clamped = clampWindowPosition(primaryStage.getX(), primaryStage.getY());
+        primaryStage.setX(clamped[0]);
+        primaryStage.setY(clamped[1]);
         primaryStage.show();
         primaryStage.toFront();
         primaryStage.requestFocus();
     }
 
     private void hidePanelQuietly() {
+        if (!trayAvailable) {
+            primaryStage.setIconified(true);
+            return;
+        }
         FadeTransition ft = new FadeTransition(Duration.millis(150), rootBox);
         ft.setFromValue(rootBox.getOpacity());
         ft.setToValue(0.0);
@@ -671,7 +827,7 @@ public class App extends Application {
         workDurationInput.setText(String.valueOf(workMinutes));
 
         lockMode = imageModeBtn.isSelected() ? ConfigManager.MODE_IMAGE : ConfigManager.MODE_INK;
-        configManager.saveConfig(workMinutes, lockMessageInput.getText(), customImagePath, lockMode);
+        configManager.saveConfig(workMinutes, lockMessageInput.getText(), customImagePath, lockMode, selectedTheme.getId());
         AutoStartUtil.setAutoStart(autoStartCheckbox.isSelected());
 
         cycleTotalSeconds = workMinutes * 60;
@@ -683,11 +839,21 @@ public class App extends Application {
     private void realExit() {
         stopHeroAnimation();
         if (warningPopup != null) {
-            warningPopup.hide();
+            warningPopup.dispose();
         }
         LockScreenManager.hideAll();
         if (countdownManager != null) {
             countdownManager.stopCountdown();
+        }
+        if (trayIcon != null && SystemTray.isSupported()) {
+            try {
+                SystemTray.getSystemTray().remove(trayIcon);
+            } catch (Exception ignored) {
+            }
+        }
+        if (instanceGuard != null) {
+            instanceGuard.close();
+            instanceGuard = null;
         }
         Platform.exit();
         System.exit(0);
@@ -732,8 +898,7 @@ public class App extends Application {
                 statusLabel.setText("即将入静歇息");
                 statusLabel.setStyle("-fx-text-fill: #D98C4A;");
             } else {
-                statusLabel.setText(ConfigManager.MODE_IMAGE.equals(lockMode) ? "专注计时 · 配图模式" : "专注计时 · 夜墨山水");
-                statusLabel.setStyle("-fx-text-fill: #9CA8B2;");
+                refreshStatusSubtitle();
             }
             if (heroProgressArc != null) {
                 double totalSpan = Math.max(1.0, cycleTotalSeconds);
@@ -767,7 +932,7 @@ public class App extends Application {
                 lastTrayKey = trayKey;
             }
             java.awt.EventQueue.invokeLater(() -> {
-                trayIcon.setToolTip("Time Left to Break: " + timeStr);
+                trayIcon.setToolTip("ForceBreak · 距歇息还有 " + timeStr);
                 if (needRedraw) {
                     trayIcon.setImage(buildDynamicTrayImage(displayStr, urgent));
                 }
@@ -846,12 +1011,24 @@ public class App extends Application {
         }
     }
 
+    private void previewLockScreen() {
+        String modeNow = imageModeBtn.isSelected() ? ConfigManager.MODE_IMAGE : ConfigManager.MODE_INK;
+        LockScreenManager.showAllScreens(
+                lockMessageInput.getText(),
+                customImagePath,
+                modeNow,
+                selectedTheme,
+                () -> {}
+        );
+    }
+
     public void triggerLockScreen() {
         dismissWarningPopup();
         LockScreenManager.showAllScreens(
                 lockMessageInput.getText(),
                 customImagePath,
                 lockMode,
+                selectedTheme,
                 () -> {
                     System.out.println("用户已解锁，重新开始计时...");
                     cycleTotalSeconds = workMinutes * 60;

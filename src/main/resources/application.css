@@ -138,6 +138,49 @@
     -fx-font-weight: bold;
 }
 
+.ink-theme-chip {
+    -fx-background-color: #10161D;
+    -fx-text-fill: #9CA8B2;
+    -fx-background-radius: 6;
+    -fx-border-color: #24303B;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-padding: 5 8;
+    -fx-font-size: 12px;
+    -fx-cursor: hand;
+}
+
+.ink-theme-chip:hover {
+    -fx-text-fill: #EAE4D7;
+    -fx-background-color: #18222B;
+    -fx-border-color: #364857;
+}
+
+.ink-theme-chip:selected {
+    -fx-background-color: #1F3137;
+    -fx-border-color: #5B8783;
+    -fx-text-fill: #EAE4D7;
+    -fx-font-weight: bold;
+}
+
+.ink-btn-preview {
+    -fx-background-color: #151F28;
+    -fx-text-fill: #B8C7D1;
+    -fx-border-color: #364B58;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 5 12;
+    -fx-font-size: 12px;
+    -fx-cursor: hand;
+}
+
+.ink-btn-preview:hover {
+    -fx-background-color: #1E3036;
+    -fx-border-color: #5B8783;
+    -fx-text-fill: #EAE4D7;
+}
+
 .ink-btn-secondary {
     -fx-background-color: #1D2630;
     -fx-text-fill: #EAE4D7;
