@@ -2,7 +2,6 @@ package com.tz1102.forcebreak;
 
 import javafx.animation.AnimationTimer;
 import javafx.animation.FadeTransition;
-import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.CacheHint;
@@ -11,12 +10,11 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelBuffer;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.StackPane;
-import javafx.scene.media.Media;
-import javafx.scene.media.MediaPlayer;
-import javafx.scene.media.MediaView;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.RadialGradient;
@@ -25,21 +23,25 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.Ellipse;
 import javafx.util.Duration;
 
-import java.io.InputStream;
 import java.net.URI;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.DoubleConsumer;
 
 /**
- * 护眼循环视频锁屏画布（Cover 视口裁剪 + 烘焙暗角零运行时渐算 + 多屏副屏静态节能 + 异常/超时无缝回退）。
+ * 护眼循环视频锁屏画布（异步后台解码 + PixelBuffer 无锁零阻塞上屏 + 烘焙暗角 + 多屏副屏静态节能 + 异常/停帧无缝回退）。
+ * 所有媒体打开、循环 seek(0)、暂停、销毁全部在 AsyncVideoSession 后台守护线程执行，
+ * JavaFX Application Thread 仅做内存像素拷贝与水波 UI 响应，永不阻塞。
  */
 public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
 
     private static final double UNLOCK_DURATION_SEC = 0.72;
     private static final int UNLOCK_WAVE_COUNT = 5;
     private static final int AMBIENT_RIPPLE_SLOTS = 3;
-    private static final double PLAYBACK_WATCHDOG_SEC = 4.5;
 
     private final double stageWidth;
     private final double stageHeight;
@@ -49,10 +51,17 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
 
     private final ImageView posterView;
     private ImageView vignetteView;
-    private MediaPlayer mediaPlayer;
-    private MediaView mediaView;
+
+    private AsyncVideoSession videoSession;
+    private int[] frontPixels;
+    private PixelBuffer<IntBuffer> pixelBuffer;
+    private WritableImage videoImage;
+    private ImageView videoView;
+    private Rectangle2D fullBufferRect;
+    private final AtomicBoolean uiPumpScheduled = new AtomicBoolean(false);
+    private final AtomicInteger presentedFrameCount = new AtomicInteger(0);
+
     private FadeTransition revealTransition;
-    private PauseTransition playbackWatchdog;
     private boolean revealed = false;
 
     private LockSceneCanvas fallbackCanvas;
@@ -101,6 +110,22 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
 
     public VideoSceneCanvas(double width, double height, URI videoUri, SceneTheme fallbackTheme,
                             long seed, boolean enableVideoPlayback) {
+        this(width, height, videoUri, fallbackTheme, seed, enableVideoPlayback, null, null, 3800L, 2600L, 250L);
+    }
+
+    VideoSceneCanvas(
+            double width,
+            double height,
+            URI videoUri,
+            SceneTheme fallbackTheme,
+            long seed,
+            boolean enableVideoPlayback,
+            AsyncVideoSession.BackendFactory customBackendFactory,
+            Semaphore customNativePermits,
+            long firstFrameTimeoutMs,
+            long stallTimeoutMs,
+            long livenessPollMs
+    ) {
         this.stageWidth = Math.max(1.0, width);
         this.stageHeight = Math.max(1.0, height);
         this.fallbackTheme = fallbackTheme != null ? fallbackTheme : SceneTheme.INK_RIVER;
@@ -118,7 +143,8 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
         }
 
         if (this.enableVideoPlayback) {
-            initMediaPlayback(videoUri);
+            initAsyncVideoPlayback(videoUri, customBackendFactory, customNativePermits,
+                    firstFrameTimeoutMs, stallTimeoutMs, livenessPollMs);
         } else if (posterView == null) {
             activateFallback("副屏静态海报缺失");
         }
@@ -160,29 +186,18 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
     }
 
     private ImageView createPosterView() {
-        String posterPath = SceneMediaResolver.posterResourcePath(fallbackTheme).orElse(null);
-        if (posterPath == null) {
+        Image img = SceneMediaResolver.loadCachedPosterImage(fallbackTheme);
+        if (img == null) {
             return null;
         }
-        try (InputStream is = VideoSceneCanvas.class.getResourceAsStream(posterPath)) {
-            if (is == null) {
-                return null;
-            }
-            Image img = new Image(is);
-            if (img.isError() || img.getWidth() <= 0 || img.getHeight() <= 0) {
-                return null;
-            }
-            ImageView iv = new ImageView(img);
-            iv.setPreserveRatio(false);
-            iv.setSmooth(false);
-            iv.setMouseTransparent(true);
-            iv.setViewport(computeCoverViewport(img.getWidth(), img.getHeight(), stageWidth, stageHeight));
-            iv.setFitWidth(stageWidth);
-            iv.setFitHeight(stageHeight);
-            return iv;
-        } catch (Exception ignored) {
-            return null;
-        }
+        ImageView iv = new ImageView(img);
+        iv.setPreserveRatio(false);
+        iv.setSmooth(false);
+        iv.setMouseTransparent(true);
+        iv.setViewport(computeCoverViewport(img.getWidth(), img.getHeight(), stageWidth, stageHeight));
+        iv.setFitWidth(stageWidth);
+        iv.setFitHeight(stageHeight);
+        return iv;
     }
 
     private ImageView createBakedVignetteView() {
@@ -216,72 +231,113 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
         return iv;
     }
 
-    private void initMediaPlayback(URI videoUri) {
+    private void initAsyncVideoPlayback(
+            URI videoUri,
+            AsyncVideoSession.BackendFactory customBackendFactory,
+            Semaphore customNativePermits,
+            long firstFrameTimeoutMs,
+            long stallTimeoutMs,
+            long livenessPollMs
+    ) {
         if (videoUri == null) {
             activateFallback("视频 URI 为空");
             return;
         }
         try {
-            Media media = new Media(videoUri.toString());
-            media.setOnError(() -> handleMediaError(media.getError()));
+            AsyncVideoSession session;
+            if (customBackendFactory != null || customNativePermits != null) {
+                Semaphore permits = customNativePermits != null
+                        ? customNativePermits
+                        : new Semaphore(2);
+                session = new AsyncVideoSession(
+                        videoUri,
+                        stageWidth,
+                        stageHeight,
+                        this::schedulePresentLatestFrame,
+                        this::handleMediaErrorMessage,
+                        customBackendFactory,
+                        permits,
+                        firstFrameTimeoutMs,
+                        stallTimeoutMs,
+                        livenessPollMs
+                );
+            } else {
+                session = new AsyncVideoSession(
+                        videoUri,
+                        stageWidth,
+                        stageHeight,
+                        this::schedulePresentLatestFrame,
+                        this::handleMediaErrorMessage
+                );
+            }
 
-            MediaPlayer player = new MediaPlayer(media);
-            player.setMute(true);
-            player.setCycleCount(MediaPlayer.INDEFINITE);
-            player.setOnError(() -> handleMediaError(player.getError()));
+            int bufW = session.getTargetWidth();
+            int bufH = session.getTargetHeight();
+            this.frontPixels = new int[bufW * bufH];
+            this.pixelBuffer = new PixelBuffer<>(bufW, bufH, IntBuffer.wrap(frontPixels), PixelFormat.getIntArgbPreInstance());
+            this.videoImage = new WritableImage(pixelBuffer);
+            this.fullBufferRect = new Rectangle2D(0, 0, bufW, bufH);
 
-            MediaView mv = new MediaView(player);
-            mv.setPreserveRatio(false);
-            mv.setSmooth(false);
-            mv.setMouseTransparent(true);
-            mv.setFitWidth(stageWidth);
-            mv.setFitHeight(stageHeight);
-            mv.setOpacity(posterView != null ? 0.0 : 1.0);
+            ImageView iv = new ImageView(videoImage);
+            iv.setPreserveRatio(false);
+            iv.setSmooth(false);
+            iv.setMouseTransparent(true);
+            iv.setFitWidth(stageWidth);
+            iv.setFitHeight(stageHeight);
+            iv.setOpacity(posterView != null ? 0.0 : 1.0);
 
-            player.setOnReady(() -> {
-                if (disposed || fallbackCanvas != null) {
-                    return;
-                }
-                int w = media.getWidth();
-                int h = media.getHeight();
-                if (w > 0 && h > 0) {
-                    mv.setViewport(computeCoverViewport(w, h, stageWidth, stageHeight));
-                }
-                if (started && player.getStatus() != MediaPlayer.Status.PLAYING) {
-                    player.play();
-                }
-            });
-
-            player.statusProperty().addListener((obs, oldStatus, newStatus) -> {
-                if (disposed || fallbackCanvas != null) {
-                    return;
-                }
-                if (newStatus == MediaPlayer.Status.PLAYING) {
-                    cancelPlaybackWatchdog();
-                    if (!revealed) {
-                        revealed = true;
-                        revealMediaView(mv);
-                    }
-                }
-            });
-
-            this.mediaPlayer = player;
-            this.mediaView = mv;
-            getChildren().add(mv);
+            this.videoSession = session;
+            this.videoView = iv;
+            getChildren().add(iv);
         } catch (Exception | LinkageError ex) {
-            handleMediaError(ex);
+            handleMediaErrorMessage(ex.getMessage());
         }
     }
 
-    private void revealMediaView(MediaView mv) {
-        if (mv.getOpacity() >= 0.99) {
+    private void schedulePresentLatestFrame() {
+        if (disposed || fallbackCanvas != null || videoSession == null) {
+            return;
+        }
+        if (uiPumpScheduled.compareAndSet(false, true)) {
+            Platform.runLater(this::presentLatestFrame);
+        }
+    }
+
+    private void presentLatestFrame() {
+        uiPumpScheduled.set(false);
+        if (disposed || fallbackCanvas != null || videoSession == null || pixelBuffer == null || frontPixels == null) {
+            return;
+        }
+        int[] latest = videoSession.consumeLatestFrame();
+        if (latest == null) {
+            return;
+        }
+        try {
+            if (latest.length == frontPixels.length) {
+                pixelBuffer.updateBuffer(pb -> {
+                    System.arraycopy(latest, 0, frontPixels, 0, frontPixels.length);
+                    return fullBufferRect;
+                });
+                presentedFrameCount.incrementAndGet();
+                if (!revealed && videoView != null) {
+                    revealed = true;
+                    revealVideoView(videoView);
+                }
+            }
+        } finally {
+            videoSession.recycleFrameBuffer(latest);
+        }
+    }
+
+    private void revealVideoView(ImageView iv) {
+        if (iv.getOpacity() >= 0.99) {
             if (posterView != null && fallbackCanvas == null) {
                 posterView.setVisible(false);
             }
             return;
         }
-        revealTransition = new FadeTransition(Duration.millis(220), mv);
-        revealTransition.setFromValue(mv.getOpacity());
+        revealTransition = new FadeTransition(Duration.millis(220), iv);
+        revealTransition.setFromValue(iv.getOpacity());
         revealTransition.setToValue(1.0);
         revealTransition.setOnFinished(e -> {
             if (posterView != null && fallbackCanvas == null) {
@@ -291,29 +347,8 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
         revealTransition.play();
     }
 
-    private void armPlaybackWatchdog() {
-        cancelPlaybackWatchdog();
-        if (!enableVideoPlayback || mediaPlayer == null || fallbackCanvas != null || disposed) {
-            return;
-        }
-        playbackWatchdog = new PauseTransition(Duration.seconds(PLAYBACK_WATCHDOG_SEC));
-        playbackWatchdog.setOnFinished(e -> {
-            if (!disposed && fallbackCanvas == null && getMediaStatus() != MediaPlayer.Status.PLAYING) {
-                activateFallback("视频解码超时回退");
-            }
-        });
-        playbackWatchdog.play();
-    }
-
-    private void cancelPlaybackWatchdog() {
-        if (playbackWatchdog != null) {
-            playbackWatchdog.stop();
-            playbackWatchdog = null;
-        }
-    }
-
-    private void handleMediaError(Throwable error) {
-        String msg = error != null ? error.getMessage() : "未知媒体错误";
+    private void handleMediaErrorMessage(String message) {
+        String msg = (message != null && !message.isBlank()) ? message : "未知媒体错误";
         this.lastMediaError = msg;
         if (Platform.isFxApplicationThread()) {
             activateFallback(msg);
@@ -327,8 +362,7 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
             return;
         }
         this.lastMediaError = reason;
-        cancelPlaybackWatchdog();
-        disposePlayerOnly();
+        disposeVideoResourcesOnly();
 
         LockSceneCanvas fb = fallbackTheme.isAnimeTheme()
                 ? new AnimeSceneCanvas(stageWidth, stageHeight, fallbackTheme, seed)
@@ -339,8 +373,8 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
         if (posterView != null) {
             posterView.setVisible(false);
         }
-        if (mediaView != null) {
-            mediaView.setVisible(false);
+        if (videoView != null) {
+            videoView.setVisible(false);
         }
         if (vignetteView != null) {
             vignetteView.setVisible(false);
@@ -368,16 +402,10 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
             fallbackCanvas.startAnimation();
             return;
         }
-        if (!enableVideoPlayback) {
+        if (!enableVideoPlayback || videoSession == null) {
             return;
         }
-        if (mediaPlayer != null) {
-            MediaPlayer.Status status = mediaPlayer.getStatus();
-            if (status != MediaPlayer.Status.PLAYING && status != MediaPlayer.Status.DISPOSED) {
-                mediaPlayer.play();
-                armPlaybackWatchdog();
-            }
-        }
+        videoSession.start();
     }
 
     @Override
@@ -385,7 +413,6 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
         started = false;
         disposed = true;
         unlocking = false;
-        cancelPlaybackWatchdog();
         if (rippleTimer != null) {
             rippleTimer.stop();
             rippleTimer = null;
@@ -397,28 +424,27 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
         if (fallbackCanvas != null) {
             fallbackCanvas.stopAnimation();
         }
-        disposePlayerOnly();
-    }
-
-    private void disposePlayerOnly() {
-        if (mediaView != null) {
-            mediaView.setMediaPlayer(null);
+        disposeVideoResourcesOnly();
+        if (posterView != null) {
+            posterView.setImage(null);
         }
-        if (mediaPlayer != null) {
-            try {
-                mediaPlayer.stop();
-            } catch (Exception ignored) {
-            }
-            try {
-                mediaPlayer.dispose();
-            } catch (Exception ignored) {
-            }
-            mediaPlayer = null;
+        if (vignetteView != null) {
+            vignetteView.setImage(null);
         }
     }
 
-    MediaPlayer.Status getMediaStatus() {
-        return mediaPlayer != null ? mediaPlayer.getStatus() : null;
+    private void disposeVideoResourcesOnly() {
+        AsyncVideoSession session = videoSession;
+        videoSession = null;
+        if (session != null) {
+            session.closeAsync();
+        }
+        if (videoView != null) {
+            videoView.setImage(null);
+        }
+        frontPixels = null;
+        pixelBuffer = null;
+        videoImage = null;
     }
 
     String getLastMediaError() {
@@ -431,6 +457,10 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
 
     boolean isVideoPlaybackEnabled() {
         return enableVideoPlayback;
+    }
+
+    int getPresentedFrameCount() {
+        return presentedFrameCount.get();
     }
 
     // ==================== 交互与解锁水波 ====================
@@ -481,13 +511,9 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
             fallbackCanvas.playUnlockRipple(originX, originY, onProgress, onFinished);
             return;
         }
-        // 解锁涟漪期间暂停后台视频解码，把软件渲染带宽让给全屏水波
-        cancelPlaybackWatchdog();
-        if (mediaPlayer != null && mediaPlayer.getStatus() == MediaPlayer.Status.PLAYING) {
-            try {
-                mediaPlayer.pause();
-            } catch (Exception ignored) {
-            }
+        // 解锁涟漪期间无阻塞通知后台解码线程暂停，把带宽完全让给全屏水波
+        if (videoSession != null) {
+            videoSession.pauseAsync();
         }
 
         this.unlockOriginX = originX;
@@ -616,6 +642,9 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
             case ANIME_FIREFLY -> Color.rgb(122, 190, 162, 0.52);
             case ANIME_RAIN -> Color.rgb(142, 174, 202, 0.50);
             case ANIME_STARSEA -> Color.rgb(126, 182, 232, 0.54);
+            case ANIME_SNOW -> Color.rgb(176, 206, 232, 0.52);
+            case ANIME_ONSEN -> Color.rgb(138, 192, 178, 0.52);
+            case ANIME_LANTERN -> Color.rgb(228, 182, 118, 0.52);
             default -> Color.rgb(122, 186, 178, 0.50);
         };
     }
@@ -625,6 +654,9 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
             case ANIME_FIREFLY -> Color.rgb(244, 242, 198, 0.65);
             case ANIME_RAIN -> Color.rgb(232, 236, 242, 0.60);
             case ANIME_STARSEA -> Color.rgb(230, 242, 255, 0.68);
+            case ANIME_SNOW -> Color.rgb(242, 246, 255, 0.66);
+            case ANIME_ONSEN -> Color.rgb(244, 236, 210, 0.64);
+            case ANIME_LANTERN -> Color.rgb(255, 234, 188, 0.66);
             default -> Color.rgb(234, 228, 215, 0.62);
         };
     }

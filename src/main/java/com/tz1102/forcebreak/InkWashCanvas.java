@@ -235,8 +235,6 @@ public class InkWashCanvas extends StackPane implements LockSceneCanvas {
         this.backdropView.setFitWidth(stageWidth);
         this.backdropView.setFitHeight(stageHeight);
         this.backdropView.setPreserveRatio(false);
-        this.backdropView.setCache(true);
-        this.backdropView.setCacheHint(CacheHint.SPEED);
         getChildren().add(backdropView);
 
         initMistNodes(seed, mistPuffSprite);

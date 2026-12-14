@@ -23,8 +23,8 @@ copy target\force-break-1.1.jar target\app-in\ >nul
 if not exist target\app-in\scenes mkdir target\app-in\scenes
 if exist scenes\*.mp4 copy /y scenes\*.mp4 target\app-in\scenes\ >nul
 
-echo [4/4] 正在生成专属 EXE (夜墨护眼 1.3.0 低内存兼容发行版)...
-"D:\jdk21\bin\jpackage.exe" --type app-image --name ForceBreak --app-version 1.3.0 --vendor "ForceBreak" --description "ForceBreak 夜墨护眼定时休息工具" --copyright "Copyright (c) 2026" --icon src\main\resources\icon.ico --input target\app-in --main-jar force-break-1.1.jar --main-class com.tz1102.forcebreak.Launcher --dest release --jlink-options "--strip-native-commands --strip-debug --no-man-pages --no-header-files --compress=zip-6" --java-options "-Dprism.order=sw" --java-options "-Xms24m" --java-options "-Xmx192m" --java-options "-XX:+UseSerialGC" --java-options "-XX:MaxHeapFreeRatio=35" --java-options "-XX:MinHeapFreeRatio=15" --add-modules java.desktop,jdk.unsupported,java.logging
+echo [4/4] 正在生成专属 EXE (夜墨护眼 1.4.0 七卷意境高稳发行版)...
+"D:\jdk21\bin\jpackage.exe" --type app-image --name ForceBreak --app-version 1.4.0 --vendor "ForceBreak" --description "ForceBreak 夜墨护眼定时休息工具" --copyright "Copyright (c) 2026" --icon src\main\resources\icon.ico --input target\app-in --main-jar force-break-1.1.jar --main-class com.tz1102.forcebreak.Launcher --dest release --jlink-options "--strip-native-commands --strip-debug --no-man-pages --no-header-files --compress=zip-6" --java-options "-Dprism.order=sw" --java-options "-Xms32m" --java-options "-Xmx384m" --java-options "-XX:+UseG1GC" --java-options "-XX:MaxGCPauseMillis=30" --java-options "-XX:G1PeriodicGCInterval=30000" --java-options "-XX:+G1PeriodicGCInvokesConcurrent" --java-options "-XX:MaxHeapFreeRatio=35" --java-options "-XX:MinHeapFreeRatio=15" --add-modules java.desktop,jdk.unsupported,java.logging
 
 echo ==========================================
 echo   打包大功告成！EXE 已生成在 release\ForceBreak 目录下

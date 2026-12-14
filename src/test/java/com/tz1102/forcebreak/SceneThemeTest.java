@@ -40,16 +40,27 @@ public class SceneThemeTest {
             assertEquals(theme, SceneTheme.fromId(theme.getId()), "ID 往返解析必须一致: " + theme.name());
             assertEquals(theme, SceneTheme.fromId("  " + theme.getId().toUpperCase() + " "), "大小写与前后空白应兼容");
         }
+        assertEquals(SceneTheme.ANIME_SNOW, SceneTheme.fromId("anime_snow"), "应解析雪夜庭灯");
+        assertEquals(SceneTheme.ANIME_ONSEN, SceneTheme.fromId("anime_onsen"), "应解析竹林汤泉");
+        assertEquals(SceneTheme.ANIME_LANTERN, SceneTheme.fromId("anime_lantern"), "应解析云海天灯");
+        assertTrue(SceneTheme.ANIME_SNOW.isAnimeTheme(), "雪夜庭灯应属于二次元主题");
+        assertTrue(SceneTheme.ANIME_ONSEN.isAnimeTheme(), "竹林汤泉应属于二次元主题");
+        assertTrue(SceneTheme.ANIME_LANTERN.isAnimeTheme(), "云海天灯应属于二次元主题");
+        assertFalse(SceneTheme.INK_RIVER.isAnimeTheme(), "寒江水墨不应属于二次元主题");
+        assertFalse(SceneTheme.RANDOM.isAnimeTheme(), "RANDOM 不应属于二次元主题");
     }
 
     public void testConcreteThemesList() {
         List<SceneTheme> concrete = SceneTheme.concreteThemes();
-        assertEquals(4, concrete.size(), "具体画卷数量应为 4");
+        assertEquals(7, concrete.size(), "具体画卷数量应为 7");
         assertFalse(concrete.contains(SceneTheme.RANDOM), "concreteThemes 不应包含 RANDOM");
         assertTrue(concrete.contains(SceneTheme.INK_RIVER), "应包含寒江水墨");
         assertTrue(concrete.contains(SceneTheme.ANIME_FIREFLY), "应包含夏夜萤森");
         assertTrue(concrete.contains(SceneTheme.ANIME_RAIN), "应包含雨夜眠猫");
         assertTrue(concrete.contains(SceneTheme.ANIME_STARSEA), "应包含星海列车");
+        assertTrue(concrete.contains(SceneTheme.ANIME_SNOW), "应包含雪夜庭灯");
+        assertTrue(concrete.contains(SceneTheme.ANIME_ONSEN), "应包含竹林汤泉");
+        assertTrue(concrete.contains(SceneTheme.ANIME_LANTERN), "应包含云海天灯");
     }
 
     public void testResolveFixedThemeAlwaysReturnsSelf() {
@@ -66,7 +77,7 @@ public class SceneThemeTest {
         SceneTheme last = null;
         Set<SceneTheme> seen = new HashSet<>();
 
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 90; i++) {
             SceneTheme next = SceneTheme.RANDOM.resolveForSession(last, rnd);
             assertTrue(next != SceneTheme.RANDOM, "解析结果不得为 RANDOM");
             if (last != null) {
@@ -75,7 +86,7 @@ public class SceneThemeTest {
             seen.add(next);
             last = next;
         }
-        assertEquals(4, seen.size(), "60 次随机轮换应覆盖全部 4 套画卷");
+        assertEquals(7, seen.size(), "90 次随机轮换应覆盖全部 7 套画卷");
     }
 
     public void testConfigManagerPersistsSceneTheme() throws Exception {

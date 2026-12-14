@@ -52,7 +52,7 @@ import javax.imageio.ImageIO;
 public class App extends Application {
 
     private static final double PANEL_WIDTH = 460.0;
-    private static final double PANEL_HEIGHT = 632.0;
+    private static final double PANEL_HEIGHT = 660.0;
 
     private CountdownManager countdownManager;
     private WarningPopup warningPopup;
@@ -72,7 +72,7 @@ public class App extends Application {
     private ToggleButton inkModeBtn;
     private ToggleButton imageModeBtn;
     private Label row2Label;
-    private VBox themeRowControls;
+    private GridPane themeRowControls;
     private Button selectImageBtn;
     private Label selectedImageLabel;
     private HBox imageRowControls;
@@ -85,6 +85,9 @@ public class App extends Application {
     private boolean trayAvailable = false;
     private boolean compactLayout = false;
     private double panelHeight = PANEL_HEIGHT;
+
+    private static volatile List<Image> cachedStageIcons;
+    private static volatile Image cachedBrandIcon48;
 
     private String customImagePath = "";
     private String lockMode = ConfigManager.MODE_INK;
@@ -111,7 +114,7 @@ public class App extends Application {
 
         Rectangle2D visualBounds = Screen.getPrimary().getVisualBounds();
         compactLayout = visualBounds.getHeight() < PANEL_HEIGHT + 20.0;
-        panelHeight = compactLayout ? Math.min(PANEL_HEIGHT, Math.max(520.0, visualBounds.getHeight() - 12.0)) : PANEL_HEIGHT;
+        panelHeight = compactLayout ? Math.min(PANEL_HEIGHT, Math.max(548.0, visualBounds.getHeight() - 12.0)) : PANEL_HEIGHT;
 
         configManager = new ConfigManager();
         workMinutes = configManager.getWorkMinutes();
@@ -310,7 +313,7 @@ public class App extends Application {
 
     private StackPane buildHeroTimepiece() {
         double heroW = PANEL_WIDTH - 2;
-        double heroH = compactLayout ? 142.0 : 186.0;
+        double heroH = compactLayout ? 130.0 : 184.0;
 
         // 静态夜空远山底图离线单次烘焙并缓存
         ImageView heroBackdropView = new ImageView(bakeHeroBackdrop(heroW, heroH));
@@ -326,7 +329,7 @@ public class App extends Application {
 
         double cx = heroW * 0.5;
         double cy = heroH * 0.47;
-        double r = compactLayout ? 56.0 : 75.0;
+        double r = compactLayout ? 50.0 : 74.0;
 
         Circle trackRing = new Circle(cx, cy, r);
         trackRing.setManaged(false);
@@ -394,7 +397,7 @@ public class App extends Application {
     private VBox buildSettingsForm(String savedMessage) {
         GridPane grid = new GridPane();
         grid.setHgap(14);
-        grid.setVgap(compactLayout ? 10 : 14);
+        grid.setVgap(compactLayout ? 8 : 12);
 
         ColumnConstraints labelCol = new ColumnConstraints();
         labelCol.setMinWidth(68);
@@ -447,25 +450,45 @@ public class App extends Application {
         modeSegment.getStyleClass().add("ink-segment-group");
         modeSegment.setMaxWidth(Double.MAX_VALUE);
 
-        // 3A. 画卷主题选择区（两行胶囊 + 右侧一键预览，上下文切换不新增行高）
+        // 3A. 画卷主题选择区（3x3 等宽矩阵 + 右上角一键预览）
         ToggleGroup themeGroup = new ToggleGroup();
         ToggleButton randomBtn = createThemeChip(SceneTheme.RANDOM, themeGroup);
         ToggleButton inkRiverBtn = createThemeChip(SceneTheme.INK_RIVER, themeGroup);
         ToggleButton fireflyBtn = createThemeChip(SceneTheme.ANIME_FIREFLY, themeGroup);
         ToggleButton rainBtn = createThemeChip(SceneTheme.ANIME_RAIN, themeGroup);
         ToggleButton starseaBtn = createThemeChip(SceneTheme.ANIME_STARSEA, themeGroup);
+        ToggleButton snowBtn = createThemeChip(SceneTheme.ANIME_SNOW, themeGroup);
+        ToggleButton onsenBtn = createThemeChip(SceneTheme.ANIME_ONSEN, themeGroup);
+        ToggleButton lanternBtn = createThemeChip(SceneTheme.ANIME_LANTERN, themeGroup);
 
         Button previewThemeBtn = new Button("预览");
         previewThemeBtn.getStyleClass().add("ink-btn-preview");
-        previewThemeBtn.setMinWidth(56);
+        previewThemeBtn.setMaxWidth(Double.MAX_VALUE);
         previewThemeBtn.setTooltip(new Tooltip("立即预览当前画卷锁屏效果（不影响后台倒计时）"));
         previewThemeBtn.setOnAction(e -> previewLockScreen());
 
-        HBox themeRow1 = new HBox(6, randomBtn, inkRiverBtn, previewThemeBtn);
-        themeRow1.setAlignment(Pos.CENTER_LEFT);
-        HBox themeRow2 = new HBox(6, fireflyBtn, rainBtn, starseaBtn);
-        themeRow2.setAlignment(Pos.CENTER_LEFT);
-        themeRowControls = new VBox(6, themeRow1, themeRow2);
+        themeRowControls = new GridPane();
+        themeRowControls.setHgap(6);
+        themeRowControls.setVgap(6);
+        for (int col = 0; col < 3; col++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(33.3333);
+            cc.setHgrow(Priority.ALWAYS);
+            cc.setFillWidth(true);
+            themeRowControls.getColumnConstraints().add(cc);
+        }
+        GridPane.setHgrow(previewThemeBtn, Priority.ALWAYS);
+        GridPane.setFillWidth(previewThemeBtn, true);
+
+        themeRowControls.add(randomBtn, 0, 0);
+        themeRowControls.add(inkRiverBtn, 1, 0);
+        themeRowControls.add(previewThemeBtn, 2, 0);
+        themeRowControls.add(fireflyBtn, 0, 1);
+        themeRowControls.add(rainBtn, 1, 1);
+        themeRowControls.add(starseaBtn, 2, 1);
+        themeRowControls.add(snowBtn, 0, 2);
+        themeRowControls.add(onsenBtn, 1, 2);
+        themeRowControls.add(lanternBtn, 2, 2);
 
         themeGroup.selectedToggleProperty().addListener((obs, oldT, newT) -> {
             if (newT == null) {
@@ -548,7 +571,7 @@ public class App extends Application {
 
         VBox formPanel = new VBox(grid);
         formPanel.getStyleClass().add("ink-form-panel");
-        formPanel.setPadding(compactLayout ? new Insets(12, 18, 12, 18) : new Insets(18, 20, 18, 20));
+        formPanel.setPadding(compactLayout ? new Insets(10, 18, 10, 18) : new Insets(16, 20, 16, 20));
         VBox.setMargin(formPanel, new Insets(4, 22, 0, 22));
         return formPanel;
     }
@@ -559,7 +582,8 @@ public class App extends Application {
         btn.setUserData(theme);
         btn.getStyleClass().add("ink-theme-chip");
         btn.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(btn, Priority.ALWAYS);
+        GridPane.setHgrow(btn, Priority.ALWAYS);
+        GridPane.setFillWidth(btn, true);
         if (theme == selectedTheme) {
             btn.setSelected(true);
         }
@@ -601,14 +625,30 @@ public class App extends Application {
     }
 
     static ImageView createBrandIconView(double size) {
+        Image icon48 = getCachedBrandIcon48();
+        if (icon48 != null) {
+            ImageView iv = new ImageView(icon48);
+            iv.setFitWidth(size);
+            iv.setFitHeight(size);
+            iv.setPreserveRatio(true);
+            iv.setSmooth(true);
+            return iv;
+        }
+        return null;
+    }
+
+    private static Image getCachedBrandIcon48() {
+        Image cached = cachedBrandIcon48;
+        if (cached != null && !cached.isError()) {
+            return cached;
+        }
         try (InputStream is = App.class.getResourceAsStream("/icons/icon-48.png")) {
             if (is != null) {
-                ImageView iv = new ImageView(new Image(is));
-                iv.setFitWidth(size);
-                iv.setFitHeight(size);
-                iv.setPreserveRatio(true);
-                iv.setSmooth(true);
-                return iv;
+                Image img = new Image(is);
+                if (!img.isError()) {
+                    cachedBrandIcon48 = img;
+                    return img;
+                }
             }
         } catch (Exception ignored) {
         }
@@ -616,42 +656,63 @@ public class App extends Application {
     }
 
     static void installStageIcon(Stage stage) {
+        List<Image> icons = getCachedStageIcons();
+        if (!icons.isEmpty()) {
+            stage.getIcons().addAll(icons);
+        }
+    }
+
+    private static List<Image> getCachedStageIcons() {
+        List<Image> existing = cachedStageIcons;
+        if (existing != null && !existing.isEmpty()) {
+            return existing;
+        }
+        List<Image> loaded = new ArrayList<>();
         int[] sizes = {16, 24, 32, 48, 64, 128, 256};
         for (int s : sizes) {
             try (InputStream is = App.class.getResourceAsStream("/icons/icon-" + s + ".png")) {
                 if (is != null) {
-                    stage.getIcons().add(new Image(is));
+                    Image img = new Image(is);
+                    if (!img.isError()) {
+                        loaded.add(img);
+                    }
                 }
             } catch (Exception ignored) {
             }
         }
-        if (!stage.getIcons().isEmpty()) {
-            return;
-        }
-        try (InputStream is = App.class.getResourceAsStream("/icon.png")) {
-            if (is != null) {
-                stage.getIcons().add(new Image(is));
-                return;
+        if (loaded.isEmpty()) {
+            try (InputStream is = App.class.getResourceAsStream("/icon.png")) {
+                if (is != null) {
+                    Image img = new Image(is);
+                    if (!img.isError()) {
+                        loaded.add(img);
+                    }
+                }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
         }
-        // 回退：绘制朱砂印章「息」作为窗口任务栏图标
-        int s = 32;
-        Canvas c = new Canvas(s, s);
-        GraphicsContext gc = c.getGraphicsContext2D();
-        gc.setFill(Color.web("#C04231"));
-        gc.fillRoundRect(1, 1, s - 2, s - 2, 6, 6);
-        gc.setStroke(Color.rgb(247, 241, 229, 0.45));
-        gc.setLineWidth(1.2);
-        gc.strokeRoundRect(4, 4, s - 8, s - 8, 3, 3);
-        gc.setFill(Color.web("#F7F1E5"));
-        gc.setFont(javafx.scene.text.Font.font("KaiTi", 18));
-        gc.fillText("息", 7, 23);
-        WritableImage img = new WritableImage(s, s);
-        javafx.scene.SnapshotParameters sp = new javafx.scene.SnapshotParameters();
-        sp.setFill(Color.TRANSPARENT);
-        c.snapshot(sp, img);
-        stage.getIcons().add(img);
+        if (loaded.isEmpty()) {
+            // 回退：绘制朱砂印章「息」作为窗口任务栏图标
+            int s = 32;
+            Canvas c = new Canvas(s, s);
+            GraphicsContext gc = c.getGraphicsContext2D();
+            gc.setFill(Color.web("#C04231"));
+            gc.fillRoundRect(1, 1, s - 2, s - 2, 6, 6);
+            gc.setStroke(Color.rgb(247, 241, 229, 0.45));
+            gc.setLineWidth(1.2);
+            gc.strokeRoundRect(4, 4, s - 8, s - 8, 3, 3);
+            gc.setFill(Color.web("#F7F1E5"));
+            gc.setFont(javafx.scene.text.Font.font("KaiTi", 18));
+            gc.fillText("息", 7, 23);
+            WritableImage img = new WritableImage(s, s);
+            javafx.scene.SnapshotParameters sp = new javafx.scene.SnapshotParameters();
+            sp.setFill(Color.TRANSPARENT);
+            c.snapshot(sp, img);
+            loaded.add(img);
+        }
+        List<Image> immutable = List.copyOf(loaded);
+        cachedStageIcons = immutable;
+        return immutable;
     }
 
     private java.awt.Image loadStaticTrayIconImage() {

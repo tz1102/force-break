@@ -22,14 +22,13 @@ import javafx.scene.shape.Line;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.StrokeLineCap;
 
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.function.DoubleConsumer;
 
 /**
- * 护眼二次元动态意境画卷渲染引擎（夏夜萤森 / 雨夜眠猫 / 星海列车）。
+ * 护眼二次元动态意境画卷渲染引擎（夏夜萤森 / 雨夜眠猫 / 星海列车 / 雪夜庭灯 / 竹林汤泉 / 云海天灯）。
  * 遵循 SWPipeline 高性能原则：静态底图与发光精灵离线单次烘焙并开启节点缓存，
  * 局部水面/蒸汽重绘严格控制在小型脏区域 Canvas 并以 30Hz 节流刷新。
  */
@@ -62,11 +61,14 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
     private final List<WindowDroplet> windowDroplets = new ArrayList<>();
     private double rainWinMinX, rainWinMaxX, rainWinMinY, rainWinMaxY;
 
-    // 星海列车
+    // 星海列车 / 云海天灯
     private final List<TwinkleStar> stars = new ArrayList<>();
     private Line meteorLine;
     private Circle meteorHead;
     private Line meteorReflectLine;
+
+    // 雪夜庭灯
+    private final List<SnowFlake> snowFlakes = new ArrayList<>();
 
     // 局部脏区域动态画布（溪流反光 / 茶杯蒸汽 / 海面波光）
     private Canvas localCanvas;
@@ -197,6 +199,24 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
         }
     }
 
+    private static final class SnowFlake {
+        final Circle circle;
+        final double baseX, y0, spanY, speed, swayAmp, swayFreq, phase, baseAlpha;
+
+        SnowFlake(Circle circle, double baseX, double y0, double spanY, double speed,
+                  double swayAmp, double swayFreq, double phase, double baseAlpha) {
+            this.circle = circle;
+            this.baseX = baseX;
+            this.y0 = y0;
+            this.spanY = spanY;
+            this.speed = speed;
+            this.swayAmp = swayAmp;
+            this.swayFreq = swayFreq;
+            this.phase = phase;
+            this.baseAlpha = baseAlpha;
+        }
+    }
+
     private static final class ShimmerBand {
         final double xRatio, yRatio, widthRatio, phase, speed, alpha;
         final Color color;
@@ -252,14 +272,15 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
         this.backdropView.setFitWidth(stageWidth);
         this.backdropView.setFitHeight(stageHeight);
         this.backdropView.setPreserveRatio(false);
-        this.backdropView.setCache(true);
-        this.backdropView.setCacheHint(CacheHint.SPEED);
         getChildren().add(backdropView);
 
         switch (this.theme) {
             case ANIME_FIREFLY -> initFireflyForestScene();
             case ANIME_RAIN -> initRainWindowScene();
             case ANIME_STARSEA -> initStarSeaTrainScene();
+            case ANIME_SNOW -> initSnowCourtyardScene();
+            case ANIME_ONSEN -> initBambooOnsenScene();
+            case ANIME_LANTERN -> initCloudLanternScene();
             default -> initFireflyForestScene();
         }
 
@@ -339,17 +360,7 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
     }
 
     private Image loadSceneResource(SceneTheme target) {
-        String path = "/scenes/" + target.getId() + ".jpg";
-        try (InputStream is = AnimeSceneCanvas.class.getResourceAsStream(path)) {
-            if (is != null) {
-                Image img = new Image(is);
-                if (!img.isError() && img.getWidth() > 0 && img.getHeight() > 0) {
-                    return img;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
+        return SceneMediaResolver.loadCachedPosterImage(target);
     }
 
     private WritableImage bakeRadialSprite(int size, Color core, Color mid, Color edge) {
@@ -743,6 +754,232 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
         }
     }
 
+    // ==================== 4. 雪夜庭灯 ====================
+
+    private void initSnowCourtyardScene() {
+        // 1) 右上木檐纸灯笼、庭院石灯与左侧障子门暖光微晕
+        addAnchoredGlow(0.856, 0.215, 240,
+                Color.rgb(255, 206, 126, 0.34), Color.rgb(225, 146, 66, 0.11),
+                0.36, 0.72, 1.25, 0.3);
+        addAnchoredGlow(0.761, 0.575, 160,
+                Color.rgb(255, 202, 124, 0.28), Color.rgb(218, 142, 68, 0.09),
+                0.35, 0.68, 1.05, 1.4);
+        addAnchoredGlow(0.128, 0.515, 180,
+                Color.rgb(248, 186, 112, 0.22), Color.rgb(206, 132, 62, 0.07),
+                0.34, 0.56, 0.75, 2.1);
+
+        // 2) 34 枚庭院轻盈落雪
+        double spanY = imgDrawH * 0.86;
+        for (int i = 0; i < 34; i++) {
+            double r = 1.0 + rnd.nextDouble() * 1.3;
+            Circle c = new Circle(r, Color.rgb(236, 244, 255));
+            c.setManaged(false);
+            c.setMouseTransparent(true);
+            snowFlakes.add(new SnowFlake(
+                    c,
+                    imgX(0.115 + rnd.nextDouble() * 0.790),
+                    rnd.nextDouble() * spanY,
+                    spanY,
+                    18.0 + rnd.nextDouble() * 18.0,
+                    6.0 + rnd.nextDouble() * 11.0,
+                    0.55 + rnd.nextDouble() * 0.65,
+                    rnd.nextDouble() * Math.PI * 2,
+                    0.34 + rnd.nextDouble() * 0.40
+            ));
+            getChildren().add(c);
+        }
+
+        // 3) 缘侧茶壶/茶盏袅袅热气
+        double sw = Math.min(150.0, imgDrawW * 0.10);
+        double sh = Math.min(180.0, imgDrawH * 0.20);
+        localCanvas = new Canvas(sw, sh);
+        localCanvas.setManaged(false);
+        localCanvas.setMouseTransparent(true);
+        localCanvas.relocate(imgX(0.212) - sw * 0.5, imgY(0.775) - sh + 4.0);
+        getChildren().add(localCanvas);
+    }
+
+    // ==================== 5. 竹林汤泉 ====================
+
+    private void initBambooOnsenScene() {
+        // 1) 右上满月清辉与左岸石灯暖晕
+        addAnchoredGlow(0.713, 0.088, 220,
+                Color.rgb(228, 238, 248, 0.22), Color.rgb(142, 180, 212, 0.07),
+                0.38, 0.66, 0.58, 0.2);
+        addAnchoredGlow(0.114, 0.536, 240,
+                Color.rgb(255, 206, 120, 0.36), Color.rgb(222, 148, 66, 0.12),
+                0.38, 0.74, 1.30, 0.9);
+
+        // 2) 3 道汤池漂浮温润薄雾
+        WritableImage mistSprite = bakeRadialSprite(240,
+                Color.rgb(212, 228, 236, 0.16),
+                Color.rgb(138, 174, 192, 0.07),
+                Color.rgb(70, 108, 128, 0.0));
+        double[] mistNys = {0.48, 0.58, 0.68};
+        for (int i = 0; i < 3; i++) {
+            double mw = stageWidth * (0.28 + i * 0.06);
+            double mh = stageHeight * 0.11;
+            ImageView mv = new ImageView(mistSprite);
+            mv.setManaged(false);
+            mv.setMouseTransparent(true);
+            mv.setFitWidth(mw);
+            mv.setFitHeight(mh);
+            mv.setPreserveRatio(false);
+            mv.setCache(true);
+            mv.setCacheHint(CacheHint.SPEED);
+            double sx = stageWidth * (0.10 + i * 0.26);
+            mv.relocate(0, imgY(mistNys[i]));
+            mv.setTranslateX(sx);
+            mistPuffs.add(new MistPuff(mv, mw, sx, (i % 2 == 0) ? 10.0 : -8.0, i * 1.7, 0.58));
+            getChildren().add(mv);
+        }
+
+        // 3) 14 颗缓缓上升的温泉暖雾微粒
+        for (int i = 0; i < 14; i++) {
+            Circle c = new Circle(1.2 + rnd.nextDouble() * 1.4, Color.rgb(226, 238, 242));
+            c.setManaged(false);
+            c.setMouseTransparent(true);
+            floatingMotes.add(new DriftingMote(
+                    c, imgX(0.14 + rnd.nextDouble() * 0.72), imgY(0.86),
+                    imgDrawH * (0.26 + rnd.nextDouble() * 0.22),
+                    8.0 + rnd.nextDouble() * 7.0, 9.0 + rnd.nextDouble() * 12.0,
+                    rnd.nextDouble() * 100.0, 0.22 + rnd.nextDouble() * 0.16
+            ));
+            getChildren().add(c);
+        }
+
+        // 4) 池面灯影与月波碎光局部画布
+        double cw = Math.min(860.0, imgDrawW * 0.76);
+        double ch = Math.min(240.0, imgDrawH * 0.28);
+        localCanvas = new Canvas(cw, ch);
+        localCanvas.setManaged(false);
+        localCanvas.setMouseTransparent(true);
+        localCanvas.relocate(imgX(0.09), imgY(0.64));
+        getChildren().add(localCanvas);
+
+        for (int i = 0; i < 18; i++) {
+            boolean warmLamp = (i % 3 == 0);
+            double xr = warmLamp ? (0.03 + rnd.nextDouble() * 0.21) : (0.25 + rnd.nextDouble() * 0.67);
+            double yr = 0.08 + (i / 18.0) * 0.84;
+            Color col = warmLamp ? Color.rgb(246, 198, 118) : Color.rgb(186, 218, 224);
+            shimmerBands.add(new ShimmerBand(
+                    xr, yr, 0.06 + rnd.nextDouble() * 0.11,
+                    rnd.nextDouble() * Math.PI * 2,
+                    0.85 + rnd.nextDouble() * 0.90,
+                    warmLamp ? (0.26 + rnd.nextDouble() * 0.18) : (0.14 + rnd.nextDouble() * 0.11),
+                    col
+            ));
+        }
+    }
+
+    // ==================== 6. 云海天灯 ====================
+
+    private void initCloudLanternScene() {
+        // 1) 左上新月、左栏风灯及远方主天灯柔光晕
+        addAnchoredGlow(0.148, 0.122, 230,
+                Color.rgb(228, 236, 248, 0.20), Color.rgb(138, 174, 220, 0.07),
+                0.38, 0.66, 0.55, 0.1);
+        addAnchoredGlow(0.151, 0.544, 220,
+                Color.rgb(255, 206, 124, 0.36), Color.rgb(224, 146, 66, 0.12),
+                0.38, 0.76, 1.35, 0.6);
+        addAnchoredGlow(0.860, 0.453, 170,
+                Color.rgb(255, 210, 132, 0.34), Color.rgb(228, 150, 68, 0.10),
+                0.35, 0.74, 1.15, 1.5);
+        addAnchoredGlow(0.720, 0.573, 140,
+                Color.rgb(255, 206, 128, 0.30), Color.rgb(220, 142, 66, 0.09),
+                0.32, 0.68, 1.05, 2.3);
+
+        // 2) 3 层平流云海轻霭
+        WritableImage cloudMist = bakeRadialSprite(260,
+                Color.rgb(136, 164, 202, 0.16),
+                Color.rgb(84, 114, 158, 0.07),
+                Color.rgb(40, 64, 102, 0.0));
+        double[] cloudNys = {0.64, 0.74, 0.84};
+        for (int i = 0; i < 3; i++) {
+            double mw = stageWidth * (0.34 + i * 0.05);
+            double mh = stageHeight * 0.11;
+            ImageView mv = new ImageView(cloudMist);
+            mv.setManaged(false);
+            mv.setMouseTransparent(true);
+            mv.setFitWidth(mw);
+            mv.setFitHeight(mh);
+            mv.setPreserveRatio(false);
+            mv.setCache(true);
+            mv.setCacheHint(CacheHint.SPEED);
+            double sx = stageWidth * (0.06 + i * 0.25);
+            mv.relocate(0, imgY(cloudNys[i]));
+            mv.setTranslateX(sx);
+            mistPuffs.add(new MistPuff(mv, mw, sx, (i % 2 == 0) ? 9.0 : -7.5, i * 2.0, 0.56));
+            getChildren().add(mv);
+        }
+
+        // 3) 24 颗深空闪烁星辰
+        WritableImage sparkleSprite = bakeSparkleSprite(20, Color.rgb(228, 240, 255));
+        Color[] starPalette = {
+                Color.rgb(236, 244, 255),
+                Color.rgb(250, 236, 208),
+                Color.rgb(190, 220, 255)
+        };
+        for (int i = 0; i < 24; i++) {
+            double nx = 0.04 + rnd.nextDouble() * 0.91;
+            double ny = 0.03 + rnd.nextDouble() * 0.33;
+            if (Math.hypot(nx - 0.148, ny - 0.122) < 0.09) {
+                nx = 0.32 + rnd.nextDouble() * 0.58;
+            }
+            Node starNode;
+            if (i < 5) {
+                ImageView sv = new ImageView(sparkleSprite);
+                sv.setManaged(false);
+                sv.setMouseTransparent(true);
+                sv.setCache(true);
+                sv.setCacheHint(CacheHint.SPEED);
+                sv.relocate(imgX(nx) - 10, imgY(ny) - 10);
+                starNode = sv;
+            } else {
+                Circle c = new Circle(0.9 + rnd.nextDouble() * 1.1, starPalette[i % starPalette.length]);
+                c.setManaged(false);
+                c.setMouseTransparent(true);
+                c.relocate(imgX(nx), imgY(ny));
+                starNode = c;
+            }
+            stars.add(new TwinkleStar(
+                    starNode,
+                    0.18 + rnd.nextDouble() * 0.18,
+                    0.76 + rnd.nextDouble() * 0.24,
+                    1.0 + rnd.nextDouble() * 1.8,
+                    rnd.nextDouble() * Math.PI * 2
+            ));
+            getChildren().add(starNode);
+        }
+
+        // 4) 12 点柔和暖金天灯星火微光
+        WritableImage emberSprite = bakeRadialSprite(34,
+                Color.rgb(255, 224, 156, 0.95),
+                Color.rgb(242, 162, 78, 0.38),
+                Color.rgb(200, 110, 42, 0.0));
+        for (int i = 0; i < 12; i++) {
+            ImageView iv = new ImageView(emberSprite);
+            iv.setManaged(false);
+            iv.setMouseTransparent(true);
+            iv.setCache(true);
+            iv.setCacheHint(CacheHint.SPEED);
+            fireflies.add(new Firefly(
+                    iv,
+                    imgX(0.28 + rnd.nextDouble() * 0.62),
+                    imgY(0.40 + rnd.nextDouble() * 0.24),
+                    12.0 + rnd.nextDouble() * 20.0,
+                    8.0 + rnd.nextDouble() * 14.0,
+                    0.18 + rnd.nextDouble() * 0.22,
+                    0.14 + rnd.nextDouble() * 0.20,
+                    rnd.nextDouble() * Math.PI * 2,
+                    0.85 + rnd.nextDouble() * 1.15,
+                    rnd.nextDouble() * Math.PI * 2,
+                    0.28 + rnd.nextDouble() * 0.24
+            ));
+            getChildren().add(iv);
+        }
+    }
+
     // ==================== 涟漪与水波解锁 ====================
 
     private Color accentRingColor() {
@@ -750,6 +987,9 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
             case ANIME_FIREFLY -> Color.rgb(122, 190, 162, 0.52);
             case ANIME_RAIN -> Color.rgb(142, 174, 202, 0.50);
             case ANIME_STARSEA -> Color.rgb(126, 182, 232, 0.54);
+            case ANIME_SNOW -> Color.rgb(176, 206, 232, 0.52);
+            case ANIME_ONSEN -> Color.rgb(138, 192, 178, 0.52);
+            case ANIME_LANTERN -> Color.rgb(228, 182, 118, 0.52);
             default -> Color.rgb(122, 186, 178, 0.50);
         };
     }
@@ -759,6 +999,9 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
             case ANIME_FIREFLY -> Color.rgb(244, 242, 198, 0.65);
             case ANIME_RAIN -> Color.rgb(232, 236, 242, 0.60);
             case ANIME_STARSEA -> Color.rgb(230, 242, 255, 0.68);
+            case ANIME_SNOW -> Color.rgb(242, 246, 255, 0.66);
+            case ANIME_ONSEN -> Color.rgb(244, 236, 210, 0.64);
+            case ANIME_LANTERN -> Color.rgb(255, 234, 188, 0.66);
             default -> Color.rgb(234, 228, 215, 0.62);
         };
     }
@@ -923,8 +1166,32 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
             case ANIME_FIREFLY -> updateFireflyMotion(t);
             case ANIME_RAIN -> updateRainMotion(t);
             case ANIME_STARSEA -> updateStarSeaMotion(t);
+            case ANIME_SNOW -> updateSnowMotion(t);
+            case ANIME_ONSEN -> updateDriftingMotes(t);
+            case ANIME_LANTERN -> updateCloudLanternMotion(t);
             default -> updateFireflyMotion(t);
         }
+    }
+
+    private void updateSnowMotion(double t) {
+        for (SnowFlake sf : snowFlakes) {
+            double fall = (sf.y0 + t * sf.speed) % sf.spanY;
+            double prog = fall / sf.spanY;
+            double y = imgY(0.01) + fall;
+            double x = sf.baseX + Math.sin(t * sf.swayFreq + sf.phase) * sf.swayAmp;
+            double edgeFade = Math.min(1.0, Math.min(prog / 0.12, (1.0 - prog) / 0.16));
+            sf.circle.setCenterX(x);
+            sf.circle.setCenterY(y);
+            sf.circle.setOpacity(sf.baseAlpha * Math.max(0.0, edgeFade));
+        }
+    }
+
+    private void updateCloudLanternMotion(double t) {
+        for (TwinkleStar st : stars) {
+            double p = 0.5 + 0.5 * Math.sin(t * st.speed + st.phase);
+            st.node.setOpacity(st.minOp + (st.maxOp - st.minOp) * p);
+        }
+        updateFireflyMotion(t);
     }
 
     private void updateFireflyMotion(double t) {
@@ -1055,7 +1322,7 @@ public class AnimeSceneCanvas extends StackPane implements LockSceneCanvas {
         double ch = localCanvas.getHeight();
         gc.clearRect(0, 0, cw, ch);
 
-        if (theme == SceneTheme.ANIME_RAIN) {
+        if (theme == SceneTheme.ANIME_RAIN || theme == SceneTheme.ANIME_SNOW) {
             drawTeaSteam(gc, cw, ch, t);
         } else {
             drawWaterShimmers(gc, cw, ch, t);

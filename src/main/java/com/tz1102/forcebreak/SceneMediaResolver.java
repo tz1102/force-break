@@ -1,5 +1,9 @@
 package com.tz1102.forcebreak;
 
+import javafx.scene.image.Image;
+
+import java.io.InputStream;
+import java.lang.ref.SoftReference;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
@@ -10,8 +14,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 解析锁屏动画场景视频（外部 scenes/*.mp4 或用户自定义视频）与兜底海报图路径。
@@ -19,6 +25,7 @@ import java.util.Set;
 public final class SceneMediaResolver {
 
     private static final List<String> VIDEO_EXTENSIONS = List.of(".mp4", ".m4v");
+    private static final Map<SceneTheme, SoftReference<Image>> POSTER_IMAGE_CACHE = new ConcurrentHashMap<>();
 
     private SceneMediaResolver() {
     }
@@ -89,6 +96,36 @@ public final class SceneMediaResolver {
             return Optional.empty();
         }
         return Optional.of("/scenes/" + theme.getId() + ".jpg");
+    }
+
+    /**
+     * 加载并软引用缓存内置二次元主题静态高分辨率海报，避免高频锁屏循环重复解码 8MB 位图。
+     */
+    static Image loadCachedPosterImage(SceneTheme theme) {
+        if (theme == null || !theme.isAnimeTheme()) {
+            return null;
+        }
+        SoftReference<Image> ref = POSTER_IMAGE_CACHE.get(theme);
+        Image cached = ref != null ? ref.get() : null;
+        if (cached != null && !cached.isError() && cached.getWidth() > 0 && cached.getHeight() > 0) {
+            return cached;
+        }
+        String posterPath = posterResourcePath(theme).orElse(null);
+        if (posterPath == null) {
+            return null;
+        }
+        try (InputStream is = SceneMediaResolver.class.getResourceAsStream(posterPath)) {
+            if (is == null) {
+                return null;
+            }
+            Image img = new Image(is);
+            if (!img.isError() && img.getWidth() > 0 && img.getHeight() > 0) {
+                POSTER_IMAGE_CACHE.put(theme, new SoftReference<>(img));
+                return img;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     private static List<Path> defaultSceneRoots() {

@@ -13,13 +13,19 @@ public enum SceneTheme {
     INK_RIVER("ink_river", "寒江水墨"),
     ANIME_FIREFLY("anime_firefly", "夏夜萤森"),
     ANIME_RAIN("anime_rain", "雨夜眠猫"),
-    ANIME_STARSEA("anime_starsea", "星海列车");
+    ANIME_STARSEA("anime_starsea", "星海列车"),
+    ANIME_SNOW("anime_snow", "雪夜庭灯"),
+    ANIME_ONSEN("anime_onsen", "竹林汤泉"),
+    ANIME_LANTERN("anime_lantern", "云海天灯");
 
     private static final List<SceneTheme> CONCRETE_THEMES = List.of(
             INK_RIVER,
             ANIME_FIREFLY,
             ANIME_RAIN,
-            ANIME_STARSEA
+            ANIME_STARSEA,
+            ANIME_SNOW,
+            ANIME_ONSEN,
+            ANIME_LANTERN
     );
 
     private final String id;
@@ -39,7 +45,7 @@ public enum SceneTheme {
     }
 
     public boolean isAnimeTheme() {
-        return this == ANIME_FIREFLY || this == ANIME_RAIN || this == ANIME_STARSEA;
+        return this != RANDOM && this != INK_RIVER;
     }
 
     public static List<SceneTheme> concreteThemes() {

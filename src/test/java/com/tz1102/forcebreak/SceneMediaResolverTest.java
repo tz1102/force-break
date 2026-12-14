@@ -94,6 +94,22 @@ public class SceneMediaResolverTest {
         assertEquals("/scenes/anime_starsea.jpg",
                 SceneMediaResolver.posterResourcePath(SceneTheme.ANIME_STARSEA).orElseThrow(),
                 "starsea 海报路径");
+        assertEquals("/scenes/anime_snow.jpg",
+                SceneMediaResolver.posterResourcePath(SceneTheme.ANIME_SNOW).orElseThrow(),
+                "snow 海报路径");
+        assertEquals("/scenes/anime_onsen.jpg",
+                SceneMediaResolver.posterResourcePath(SceneTheme.ANIME_ONSEN).orElseThrow(),
+                "onsen 海报路径");
+        assertEquals("/scenes/anime_lantern.jpg",
+                SceneMediaResolver.posterResourcePath(SceneTheme.ANIME_LANTERN).orElseThrow(),
+                "lantern 海报路径");
+        for (SceneTheme theme : SceneTheme.concreteThemes()) {
+            if (theme.isAnimeTheme()) {
+                String path = SceneMediaResolver.posterResourcePath(theme).orElseThrow();
+                assertTrue(SceneMediaResolver.class.getResource(path) != null,
+                        "海报资源必须存在于 classpath: " + path);
+            }
+        }
         assertTrue(SceneMediaResolver.posterResourcePath(SceneTheme.INK_RIVER).isEmpty(), "水墨无二次元海报");
         assertTrue(SceneMediaResolver.posterResourcePath(SceneTheme.RANDOM).isEmpty(), "RANDOM 无具体海报");
     }

@@ -7,9 +7,7 @@ import javafx.stage.Stage;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LockScreenManager {
@@ -57,6 +55,7 @@ public class LockScreenManager {
         currentOnUnlock = onUnlock;
         isLocked = true;
         unlocking = false;
+        UiFreezeWatchdog.armDefault();
 
         screenChangeListener = change -> {
             if (isLocked && !rebuilding && !unlocking) {
@@ -160,21 +159,22 @@ public class LockScreenManager {
     }
 
     public static void hideAll() {
-        boolean wasLocked = isLocked || !activeStages.isEmpty();
         isLocked = false;
         unlocking = false;
+        UiFreezeWatchdog.disarmDefault();
         if (screenChangeListener != null) {
             Screen.getScreens().removeListener(screenChangeListener);
             screenChangeListener = null;
         }
         hideStagesOnly();
         currentOnUnlock = null;
-        if (wasLocked && !rebuilding) {
-            CompletableFuture.delayedExecutor(1500, TimeUnit.MILLISECONDS).execute(() -> {
-                if (!isLocked) {
-                    System.gc();
-                }
-            });
-        }
+    }
+
+    public static boolean isLocked() {
+        return isLocked;
+    }
+
+    static List<LockScreenStage> getActiveStagesForTest() {
+        return List.copyOf(activeStages);
     }
 }

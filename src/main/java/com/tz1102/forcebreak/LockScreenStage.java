@@ -280,12 +280,39 @@ public class LockScreenStage extends Stage {
 
     public void disposeStage() {
         stopAnimation();
-        if (sceneCanvas != null) {
-            root.getChildren().remove(sceneCanvas.asNode());
-            sceneCanvas = null;
-        }
+        sealButton.setTooltip(null);
+        sealButton.setOnAction(null);
+        sealButton.setOnMouseEntered(null);
+        sealButton.setOnMouseExited(null);
+        sealButton.setCache(false);
+        messageLabel.setEffect(null);
+        messageLabel.setCache(false);
+        root.setOnMouseClicked(null);
+        root.getChildren().clear();
+        sceneCanvas = null;
         if (isShowing()) {
             hide();
+        }
+        setScene(null);
+    }
+
+    Button getSealButton() {
+        return sealButton;
+    }
+
+    LockSceneCanvas getSceneCanvas() {
+        return sceneCanvas;
+    }
+
+    void replaceSceneCanvasForTest(LockSceneCanvas customCanvas) {
+        if (sceneCanvas != null) {
+            sceneCanvas.stopAnimation();
+            root.getChildren().remove(sceneCanvas.asNode());
+        }
+        this.sceneCanvas = customCanvas;
+        if (customCanvas != null) {
+            customCanvas.asNode().setMouseTransparent(true);
+            root.getChildren().add(0, customCanvas.asNode());
         }
     }
 
