@@ -358,7 +358,7 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
     }
 
     private void activateFallback(String reason) {
-        if (disposed || fallbackCanvas != null) {
+        if (disposed || unlocking || fallbackCanvas != null) {
             return;
         }
         this.lastMediaError = reason;
@@ -505,6 +505,12 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
     @Override
     public void playUnlockRipple(double originX, double originY, DoubleConsumer onProgress, Runnable onFinished) {
         if (disposed) {
+            if (onFinished != null) {
+                onFinished.run();
+            }
+            return;
+        }
+        if (unlocking) {
             return;
         }
         if (fallbackCanvas != null) {
@@ -529,19 +535,31 @@ public class VideoSceneCanvas extends StackPane implements LockSceneCanvas {
     }
 
     private void ensureRippleTimerRunning() {
-        if (rippleTimer != null) {
+        if (disposed) {
             return;
         }
-        rippleTimer = new AnimationTimer() {
-            @Override
-            public void handle(long now) {
-                boolean anyAmbient = updateAmbientRipples(now);
-                boolean unlockActive = updateUnlockState(now);
-                if (!anyAmbient && !unlockActive) {
-                    stop();
+        if (rippleTimer == null) {
+            rippleTimer = new AnimationTimer() {
+                @Override
+                public void handle(long now) {
+                    if (disposed) {
+                        stop();
+                        if (rippleTimer == this) {
+                            rippleTimer = null;
+                        }
+                        return;
+                    }
+                    boolean anyAmbient = updateAmbientRipples(now);
+                    boolean unlockActive = updateUnlockState(now);
+                    if (!anyAmbient && !unlockActive) {
+                        stop();
+                        if (rippleTimer == this) {
+                            rippleTimer = null;
+                        }
+                    }
                 }
-            }
-        };
+            };
+        }
         rippleTimer.start();
     }
 

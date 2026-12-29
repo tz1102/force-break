@@ -7,14 +7,31 @@ import javafx.stage.Stage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LockScreenManager {
+    private static final long UNLOCK_SECOND_CLICK_GRACE_NS = TimeUnit.MILLISECONDS.toNanos(250L);
+    private static final long UNLOCK_HARD_DEADLINE_MS = 1_250L;
+    private static final ScheduledExecutorService UNLOCK_DEADLINE_EXECUTOR =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "forcebreak-unlock-deadline");
+                t.setDaemon(true);
+                return t;
+            });
+
     private static final List<LockScreenStage> activeStages = new ArrayList<>();
     private static boolean isLocked = false;
     private static boolean rebuilding = false;
     private static boolean unlocking = false;
+    private static long lockSessionToken = 0L;
+    private static long unlockStartedNano = 0L;
+    private static AtomicBoolean activeUnlockDone = null;
+    private static ScheduledFuture<?> unlockDeadlineFuture = null;
     private static String currentMessage;
     private static String currentImagePath;
     private static String currentLockMode = ConfigManager.MODE_INK;
@@ -40,6 +57,7 @@ public class LockScreenManager {
             Runnable onUnlock
     ) {
         hideAll();
+        ++lockSessionToken;
 
         currentMessage = message;
         currentImagePath = imagePath;
@@ -114,29 +132,48 @@ public class LockScreenManager {
     }
 
     private static void triggerUnlockAcrossAllScreens() {
-        if (!isLocked || unlocking) {
+        if (!isLocked) {
+            return;
+        }
+        if (unlocking) {
+            // 动画期间若超过防抖窗口再次点击「解」，立即强制解锁避免任何渲染停帧困住用户
+            if (System.nanoTime() - unlockStartedNano >= UNLOCK_SECOND_CLICK_GRACE_NS) {
+                completeUnlockSession(lockSessionToken);
+            }
             return;
         }
         unlocking = true;
-        Runnable callback = currentOnUnlock;
-        AtomicBoolean completed = new AtomicBoolean(false);
+        unlockStartedNano = System.nanoTime();
+        final long token = lockSessionToken;
+        activeUnlockDone = new AtomicBoolean(false);
+        unlockDeadlineFuture = UNLOCK_DEADLINE_EXECUTOR.schedule(
+                () -> Platform.runLater(() -> completeUnlockSession(token)),
+                UNLOCK_HARD_DEADLINE_MS,
+                TimeUnit.MILLISECONDS
+        );
 
         if (activeStages.isEmpty()) {
-            hideAll();
-            if (callback != null) callback.run();
+            completeUnlockSession(token);
             return;
         }
 
         List<LockScreenStage> snapshot = new ArrayList<>(activeStages);
         for (LockScreenStage stage : snapshot) {
-            stage.startUnlockAnimation(() -> {
-                if (completed.compareAndSet(false, true)) {
-                    hideAll();
-                    if (callback != null) {
-                        callback.run();
-                    }
-                }
-            });
+            stage.startUnlockAnimation(() -> completeUnlockSession(token));
+        }
+    }
+
+    private static void completeUnlockSession(long token) {
+        if (!isLocked || token != lockSessionToken) {
+            return;
+        }
+        if (activeUnlockDone != null && !activeUnlockDone.compareAndSet(false, true)) {
+            return;
+        }
+        Runnable callback = currentOnUnlock;
+        hideAll();
+        if (callback != null) {
+            callback.run();
         }
     }
 
@@ -159,6 +196,12 @@ public class LockScreenManager {
     }
 
     public static void hideAll() {
+        ++lockSessionToken;
+        if (unlockDeadlineFuture != null) {
+            unlockDeadlineFuture.cancel(false);
+            unlockDeadlineFuture = null;
+        }
+        activeUnlockDone = null;
         isLocked = false;
         unlocking = false;
         UiFreezeWatchdog.disarmDefault();

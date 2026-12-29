@@ -120,7 +120,13 @@ public class LockScreenStage extends Stage {
             hoverAura.setStroke(Color.rgb(212, 78, 59, 0.0));
         });
         sealButton.setOnAction(e -> {
-            if (!unlocking && onUnlockRequest != null) {
+            if (onUnlockRequest != null) {
+                onUnlockRequest.run();
+            }
+        });
+        sealButton.setOnMouseClicked(e -> {
+            e.consume();
+            if (onUnlockRequest != null) {
                 onUnlockRequest.run();
             }
         });
@@ -282,6 +288,7 @@ public class LockScreenStage extends Stage {
         stopAnimation();
         sealButton.setTooltip(null);
         sealButton.setOnAction(null);
+        sealButton.setOnMouseClicked(null);
         sealButton.setOnMouseEntered(null);
         sealButton.setOnMouseExited(null);
         sealButton.setCache(false);
@@ -328,7 +335,13 @@ public class LockScreenStage extends Stage {
             return;
         }
 
-        sceneCanvas.playUnlockRipple(origin[0], origin[1], this::applyUnlockProgressVisuals, onFinished);
+        try {
+            sceneCanvas.playUnlockRipple(origin[0], origin[1], this::applyUnlockProgressVisuals, onFinished);
+        } catch (Throwable ex) {
+            if (onFinished != null) {
+                onFinished.run();
+            }
+        }
     }
 
     private void applyUnlockProgressVisuals(double progress) {
